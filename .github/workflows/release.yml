@@ -1,0 +1,539 @@
+name: Build & Release
+
+# 推送正式版 v* tag 触发，
+# 也支持手动 dispatch：
+# 1. 三个 ABI 的 APK 并行构建（arm / arm64 / x86_64，flutter build apk 不支持 32 位 x86），
+#    复用 scripts/build_apk.ps1
+# 2. Windows x64 安装包（Inno Setup），复用 scripts/build_windows.ps1
+# 3. 未签名 iOS IPA 复用 build-ios-package.yml，只构建产物，不改 ios-build 预发布
+# 4. Linux 独立构建 tar.gz（build-linux.yml）
+# 5. Android / Windows / iOS / Linux 四个发布 job 彼此独立、互不阻塞，共用 release-assets-<tag> 并发组串行读写：
+#    最先完成的平台创建公开 GitHub Release（正文取标签快照内的 docs/CHANGELOG.md）并上传初版 release.json，
+#    后续完成的平台追加各自安装包并单调扩展 release.json；任一平台失败不影响其他平台发布
+# 6. Android 发布完成后立即同步正式版 arm64 APK 和更新说明到固定 CI 预发布，不等待其他平台
+on:
+  push:
+    tags:
+      - "v*"
+      - "!v*-beta*"
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "发布版本号 (如 v0.1.0)"
+        required: true
+        default: "v0.1.0"
+
+env:
+  RELEASE_TAG: ${{ github.event.inputs.tag_name || github.ref_name }}
+
+concurrency:
+  group: release-${{ github.event.inputs.tag_name || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release-target:
+    name: Resolve release tag capabilities
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      source_sha: ${{ steps.capabilities.outputs.source_sha }}
+      build_ios: ${{ steps.capabilities.outputs.build_ios }}
+      build_linux: ${{ steps.capabilities.outputs.build_linux }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          sparse-checkout: |
+            .github/workflows/build-ios-package.yml
+            .github/actions/setup-flutter/action.yml
+            .flutter-version
+            linux/CMakeLists.txt
+          sparse-checkout-cone-mode: false
+
+      - name: Check whether the tagged snapshot includes iOS release support
+        id: capabilities
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'source_sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ -f linux/CMakeLists.txt ] && [ -f .flutter-version ] && [ -f .github/actions/setup-flutter/action.yml ]; then
+            printf 'build_linux=true\n' >> "$GITHUB_OUTPUT"
+          else
+            printf 'build_linux=false\n' >> "$GITHUB_OUTPUT"
+          fi
+          if [ -f .github/workflows/build-ios-package.yml ]; then
+            printf 'build_ios=true\n' >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            # Older immutable tags use their original four-package release contract.
+            printf 'build_ios=false\n' >> "$GITHUB_OUTPUT"
+          else
+            printf '::error::The release tag must include the iOS build workflow.\n' >&2
+            exit 1
+          fi
+
+  build-ios:
+    name: Build iOS installer
+    needs: release-target
+    if: ${{ needs.release-target.outputs.build_ios == 'true' }}
+    uses: ./.github/workflows/build-ios-package.yml
+    permissions:
+      contents: read
+    with:
+      source_ref: ${{ needs.release-target.outputs.source_sha }}
+    secrets:
+      COPY_AUTH_KEY: ${{ secrets.COPY_AUTH_KEY }}
+
+  build-linux:
+    name: Build Linux installer
+    needs: release-target
+    if: ${{ needs.release-target.outputs.build_linux == 'true' }}
+    uses: ./.github/workflows/build-linux.yml
+    permissions:
+      contents: read
+    with:
+      source_ref: ${{ needs.release-target.outputs.source_sha }}
+      tag_name: ${{ github.event.inputs.tag_name || github.ref_name }}
+    secrets:
+      COPY_AUTH_KEY: ${{ secrets.COPY_AUTH_KEY }}
+
+  build-android:
+    name: Build APK (${{ matrix.abi }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target-platform: android-arm
+            abi: armeabi-v7a
+          - target-platform: android-arm64
+            abi: arm64-v8a
+          - target-platform: android-x64
+            abi: x86_64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+
+      # 手动续发只借用工作流提交中的两个构建脚本，应用代码仍来自不可变版本标签。
+      - name: Checkout workflow build tools for manual recovery
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-build-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/build_apk.ps1
+            scripts/common.ps1
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: "zulu"
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Restore Android signing files
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+
+          cat > android/key.properties <<EOF
+          storeFile=../upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: Validate Android signing key
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          test -s android/upload-keystore.jks
+          test -s android/key.properties
+
+          keytool -list -v \
+            -keystore android/upload-keystore.jks \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" \
+            -keypass "$ANDROID_KEY_PASSWORD" \
+            > /dev/null
+
+      - name: Set up Flutter and locked dependencies
+        uses: ./.github/actions/setup-flutter
+
+      - name: Apply manual recovery build tools
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp -- .release-build-tools/scripts/build_apk.ps1 scripts/build_apk.ps1
+          cp -- .release-build-tools/scripts/common.ps1 scripts/common.ps1
+
+      - name: Record Android build sources
+        shell: bash
+        run: |
+          set -euo pipefail
+          source_sha="$(git rev-parse HEAD)"
+          tools_sha="$source_sha"
+          tools_origin='Release tag snapshot (no overlay)'
+          if [[ "$GITHUB_EVENT_NAME" == 'workflow_dispatch' ]]; then
+            tools_sha="$(git -C .release-build-tools rev-parse HEAD)"
+            tools_origin='Manual recovery: workflow commit; only scripts/build_apk.ps1 and scripts/common.ps1 overlaid'
+          fi
+          {
+            printf '### Android build sources\n\n'
+            printf -- '- Application tag: `%s`\n' "$RELEASE_TAG"
+            printf -- '- Application source SHA: `%s`\n' "$source_sha"
+            printf -- '- Build tools SHA: `%s`\n' "$tools_sha"
+            printf -- '- Build tools source: %s\n' "$tools_origin"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build APK
+        shell: pwsh
+        env:
+          COPY_AUTH_KEY: ${{ secrets.COPY_AUTH_KEY }}
+        run: scripts/build_apk.ps1 -TargetPlatform ${{ matrix.target-platform }} -Abi ${{ matrix.abi }}
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: apk-${{ matrix.abi }}
+          path: build/app/outputs/flutter-apk/kira-*.apk
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+
+      - name: Set up Flutter and locked dependencies
+        uses: ./.github/actions/setup-flutter
+
+      - name: Setup Inno Setup
+        shell: pwsh
+        run: |
+          # runner 预装 Inno Setup 6；不在 PATH 时补上（写入 GITHUB_PATH 供后续步骤使用）
+          $isccCmd = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          $isccDir = if ($isccCmd) { Split-Path $isccCmd.Source -Parent } else { 'C:\Program Files (x86)\Inno Setup 6' }
+          if (-not $isccCmd) { Add-Content $env:GITHUB_PATH $isccDir }
+          # 安装中文语言包（失败仅降级为英文安装界面）
+          $zhIsl = Join-Path $isccDir 'Languages\ChineseSimplified.isl'
+          if ((Test-Path (Join-Path $isccDir 'iscc.exe')) -and -not (Test-Path $zhIsl)) {
+            try {
+              Invoke-WebRequest `
+                -Uri 'https://jrsoftware.org/files/istrans/ChineseSimplified.isl' `
+                -OutFile $zhIsl -ErrorAction Stop
+              Write-Host '已下载 ChineseSimplified.isl'
+            } catch {
+              Write-Host '提示: 下载 ChineseSimplified.isl 失败，安装界面将使用英文' -ForegroundColor DarkYellow
+            }
+          }
+
+      - name: Build installer
+        shell: pwsh
+        env:
+          COPY_AUTH_KEY: ${{ secrets.COPY_AUTH_KEY }}
+        run: scripts/build_windows.ps1
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-installer
+          path: build/windows/installer/kira-*-setup.exe
+          if-no-files-found: error
+
+  publish-android:
+    name: Publish Android to Release
+    needs: [release-target, build-android]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-assets-${{ github.event.inputs.tag_name || github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+          sparse-checkout: |
+            docs/CHANGELOG.md
+            pubspec.yaml
+          sparse-checkout-cone-mode: false
+
+      # 发布协议跟随工作流版本；旧标签不必包含新版清单脚本。
+      - name: Checkout workflow release manifest tools
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-manifest-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/generate_release_manifest.py
+            test/scripts/generate_release_manifest_test.py
+          sparse-checkout-cone-mode: false
+
+      - name: Test release manifest generator
+        run: python3 -I -m unittest discover -s .release-manifest-tools/test/scripts -p 'generate_release_manifest_test.py'
+
+      - name: Download Android APKs
+        uses: actions/download-artifact@v7
+        with:
+          pattern: apk-*
+          path: artifacts/
+          merge-multiple: true
+
+      - name: Publish Android APKs and update release.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 -I .release-manifest-tools/scripts/generate_release_manifest.py publish \
+            --platform android \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$RELEASE_TAG" \
+            --pubspec pubspec.yaml \
+            --artifacts artifacts/ \
+            --notes docs/CHANGELOG.md
+
+  publish-windows:
+    name: Publish Windows to Release
+    needs: [release-target, build-windows]
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-assets-${{ github.event.inputs.tag_name || github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+          sparse-checkout: |
+            docs/CHANGELOG.md
+            pubspec.yaml
+          sparse-checkout-cone-mode: false
+
+      - name: Checkout workflow release manifest tools
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-manifest-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/generate_release_manifest.py
+            test/scripts/generate_release_manifest_test.py
+          sparse-checkout-cone-mode: false
+
+      - name: Test release manifest generator
+        run: python3 -I -m unittest discover -s .release-manifest-tools/test/scripts -p 'generate_release_manifest_test.py'
+
+      - name: Download Windows installer
+        uses: actions/download-artifact@v7
+        with:
+          name: windows-installer
+          path: artifacts/
+
+      - name: Publish Windows installer and update release.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 -I .release-manifest-tools/scripts/generate_release_manifest.py publish \
+            --platform windows \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$RELEASE_TAG" \
+            --pubspec pubspec.yaml \
+            --artifacts artifacts/ \
+            --notes docs/CHANGELOG.md
+
+  publish-ios:
+    name: Publish iOS to Release
+    needs: [release-target, build-ios]
+    if: ${{ success() && needs.release-target.outputs.build_ios == 'true' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-assets-${{ github.event.inputs.tag_name || github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+          sparse-checkout: |
+            docs/CHANGELOG.md
+            pubspec.yaml
+            scripts/package_ios.py
+          sparse-checkout-cone-mode: false
+
+      - name: Checkout workflow release manifest tools
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-manifest-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/generate_release_manifest.py
+            test/scripts/generate_release_manifest_test.py
+          sparse-checkout-cone-mode: false
+
+      - name: Test release manifest generator
+        run: python3 -I -m unittest discover -s .release-manifest-tools/test/scripts -p 'generate_release_manifest_test.py'
+
+      - name: Require passing iOS verification and sealed artifact ID
+        shell: bash
+        env:
+          VERIFY_ANALYSIS: ${{ needs.build-ios.outputs.analysis }}
+          VERIFY_SCRIPTS: ${{ needs.build-ios.outputs.scripts }}
+          IPA_ID: ${{ needs.build-ios.outputs.artifact_id }}
+        run: test "$VERIFY_ANALYSIS" = success && test "$VERIFY_SCRIPTS" = success && test -n "$IPA_ID"
+
+      - name: Download sealed iOS IPA and checksum
+        uses: actions/download-artifact@v7
+        with:
+          artifact-ids: ${{ needs.build-ios.outputs.artifact_id }}
+          path: ios-artifact/
+          merge-multiple: true
+
+      - name: Verify the iOS IPA before adding it to the release
+        shell: bash
+        run: python3 -I scripts/package_ios.py verify-release --artifact-dir ios-artifact/ --pubspec pubspec.yaml
+
+      - name: Publish verified IPA and update release.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 -I .release-manifest-tools/scripts/generate_release_manifest.py publish \
+            --platform ios \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$RELEASE_TAG" \
+            --pubspec pubspec.yaml \
+            --artifacts ios-artifact/ \
+            --notes docs/CHANGELOG.md
+
+  publish-linux:
+    name: Publish Linux to Release
+    needs: [release-target, build-linux]
+    if: ${{ success() && needs.release-target.outputs.build_linux == 'true' }}
+    runs-on: ubuntu-latest
+    concurrency:
+      group: release-assets-${{ github.event.inputs.tag_name || github.ref_name }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+          sparse-checkout: |
+            docs/CHANGELOG.md
+            pubspec.yaml
+          sparse-checkout-cone-mode: false
+
+      - name: Checkout workflow release manifest tools
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-manifest-tools
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/generate_release_manifest.py
+            test/scripts/generate_release_manifest_test.py
+            scripts/package_linux.py
+            test/scripts/package_linux_test.py
+          sparse-checkout-cone-mode: false
+
+      - name: Test release manifest generator
+        run: |
+          python3 -I -m unittest discover -s .release-manifest-tools/test/scripts -p 'generate_release_manifest_test.py'
+          python3 -I -m unittest discover -s .release-manifest-tools/test/scripts -p 'package_linux_test.py'
+
+      - name: Require sealed Linux artifact ID
+        shell: bash
+        env:
+          LINUX_ID: ${{ needs.build-linux.outputs.artifact_id }}
+        run: test -n "$LINUX_ID"
+
+      - name: Download sealed Linux archive and provenance
+        uses: actions/download-artifact@v7
+        with:
+          artifact-ids: ${{ needs.build-linux.outputs.artifact_id }}
+          path: linux-artifact/
+          merge-multiple: true
+
+      - name: Verify Linux archive before adding it to the release
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ needs.release-target.outputs.source_sha }}
+        run: |
+          python3 -I .release-manifest-tools/scripts/package_linux.py verify-release \
+            --artifact-dir linux-artifact/ --pubspec pubspec.yaml \
+            --tag "$RELEASE_TAG" --source-sha "$SOURCE_SHA"
+
+      - name: Publish verified Linux archive and update release.json
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 -I .release-manifest-tools/scripts/generate_release_manifest.py publish \
+            --platform linux \
+            --repo "$GITHUB_REPOSITORY" \
+            --tag "$RELEASE_TAG" \
+            --pubspec pubspec.yaml \
+            --artifacts linux-artifact/ \
+            --notes docs/CHANGELOG.md
+
+  sync-ci-release:
+    name: Sync release APK to CI
+    needs: publish-android
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          sparse-checkout: |
+            docs/CHANGELOG.md
+            scripts/sync_release_to_ci.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Download published arm64 APK
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir artifacts/
+          gh release download "$RELEASE_TAG" \
+            --repo="$GITHUB_REPOSITORY" \
+            --pattern 'kira-*-arm64-v8a.apk' \
+            --dir artifacts/
+
+      - name: Sync APK and release notes to CI pre-release
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: GITHUB_SHA="$(git rev-parse HEAD)" bash scripts/sync_release_to_ci.sh artifacts/ docs/CHANGELOG.md

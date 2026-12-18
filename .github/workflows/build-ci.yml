@@ -1,0 +1,213 @@
+name: Build CI APK
+
+# Actions 产物从网页下载时会被 GitHub 打包成 zip。
+# 因此这里同时上传到固定的 CI 预发布，把 APK 作为 Release asset 提供，方便手机直接下载。
+# 推送 beta tag（v*-beta*）或手动 dispatch 同时构建 Android 与 iOS；各自发布到 CI / ios-build。
+
+on:
+  workflow_dispatch:
+    inputs:
+      note:
+        description: "构建说明 (可选)"
+        required: false
+        default: ""
+  push:
+    tags:
+      - "v*-beta*"
+
+jobs:
+  build-ios:
+    name: Build and publish iOS Beta
+    uses: ./.github/workflows/build-ios.yml
+    permissions:
+      contents: write
+    with:
+      source_ref: ${{ github.sha }}
+      note: ${{ inputs.note || '' }}
+    secrets:
+      COPY_AUTH_KEY: ${{ secrets.COPY_AUTH_KEY }}
+
+  build-android:
+    name: Build Android CI APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: "zulu"
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Restore Android signing files
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          test -n "$ANDROID_KEYSTORE_BASE64"
+          test -n "$ANDROID_KEYSTORE_PASSWORD"
+          test -n "$ANDROID_KEY_ALIAS"
+          test -n "$ANDROID_KEY_PASSWORD"
+
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+
+          cat > android/key.properties <<EOF
+          storeFile=../upload-keystore.jks
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          keyPassword=$ANDROID_KEY_PASSWORD
+          EOF
+
+      - name: Validate Android signing key
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          test -s android/upload-keystore.jks
+          test -s android/key.properties
+
+          keytool -list -v \
+            -keystore android/upload-keystore.jks \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" \
+            -keypass "$ANDROID_KEY_PASSWORD" \
+            > /dev/null
+
+      - name: Set up Flutter and locked dependencies
+        uses: ./.github/actions/setup-flutter
+
+      - name: Build APK (arm64-v8a)
+        shell: bash
+        run: |
+          set -eo pipefail
+          flutter build apk --release --target-platform android-arm64 \
+            --dart-define=COPY_AUTH_KEY=${{ secrets.COPY_AUTH_KEY }} 2>&1 | tee /tmp/flutter_build.log
+
+          # 重复类 = 插件 Dart/native 版本不一致,这种包装机即白屏
+          if grep -E "is defined multiple times|Duplicate class" /tmp/flutter_build.log; then
+            echo "::error::构建日志出现重复类,APK 自洽性检查失败"
+            exit 1
+          fi
+
+          test -f build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Rename APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 文件名沿用 pubspec 版本号（如 1.6.0+457），保持 app 端 build number 比较兼容
+          PUB_VER=$(awk '/^version:/ {print $2; exit}' pubspec.yaml)
+          test -n "$PUB_VER"
+
+          # tag 触发时记录 tag 名用于 release 标题与更新日志；文件名始终用 pubspec 版本
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            APP_VERSION="$GITHUB_REF_NAME"
+          else
+            APP_VERSION="$PUB_VER"
+          fi
+
+          APK_NAME="kira-${PUB_VER}-arm64-v8a.apk"
+
+          cd build/app/outputs/flutter-apk
+          mv app-release.apk "$APK_NAME"
+          ls -lh "$APK_NAME"
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: kira-ci-apk
+          path: build/app/outputs/flutter-apk/kira-*.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload to CI pre-release for direct APK download
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NOTE: ${{ github.event.inputs.note }}
+        run: |
+          set -euo pipefail
+
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            APP_VERSION="$GITHUB_REF_NAME"
+          else
+            APP_VERSION=$(awk '/^version:/ {print $2; exit}' pubspec.yaml)
+          fi
+          TAG="CI"
+          TITLE="$APP_VERSION"
+          APK=$(find build/app/outputs/flutter-apk -maxdepth 1 -name 'kira-*.apk' -print -quit)
+
+          test -n "$APP_VERSION"
+          test -n "$APK"
+
+          # tag 触发：取最近一个已发布标签（正式版或 beta）到本次 tag 之间的提交；
+          # 没有历史标签与手动 dispatch 回退为最近 10 条。
+          PREV=""
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then
+            PREV=$(git tag --sort=-v:refname \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+' \
+              | grep -v "^${APP_VERSION}$" \
+              | head -1 || true)
+          fi
+
+          {
+            echo "${APP_VERSION}"
+            echo
+            if [ -f docs/CHANGELOG-beta.md ]; then
+              # 人工维护的预览版日志优先，只保留用户关心的变化。
+              cat docs/CHANGELOG-beta.md
+            elif [ -n "$PREV" ]; then
+              # 本次发布区间内的 feat/fix/style 标题，排除 Merge/CI/chore 等；
+              # run-kira、release 属于开发工具，不写进用户更新说明。
+              git log --pretty=format:"%s" "${PREV}..${APP_VERSION}" \
+                | grep -E '(^|[[:space:]])(feat|fix|style)[(:]' \
+                | grep -vE '(run-kira|release)[(:]' \
+                | sed 's/^/- /' \
+                || true
+            else
+              git log --pretty=format:"%s" -100 \
+                | grep -E '(^|[[:space:]])(feat|fix)[(:]' \
+                | head -10 \
+                | sed 's/^/- /' \
+                || true
+            fi
+            if [ -n "$NOTE" ]; then
+              echo
+              echo
+              echo "$NOTE"
+            fi
+          } > release-notes.md
+
+          if gh release view "$TAG" --repo="$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --repo="$GITHUB_REPOSITORY" \
+              --title="$TITLE" \
+              --notes-file release-notes.md \
+              --prerelease \
+              --latest=false
+
+            gh release upload "$TAG" "$APK" \
+              --repo="$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$APK" \
+              --repo="$GITHUB_REPOSITORY" \
+              --target="$GITHUB_SHA" \
+              --title="$TITLE" \
+              --notes-file release-notes.md \
+              --prerelease \
+              --latest=false
+          fi
