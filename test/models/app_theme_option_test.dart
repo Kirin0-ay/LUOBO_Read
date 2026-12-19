@@ -17,14 +17,14 @@ void main() {
     final option = resolveAppThemeOption('unknown-theme');
 
     expect(option.id, defaultThemeOptionId);
-    expect(option.id, 'emerald');
+    expect(option.id, 'radish');
   });
 
   test('resolveAppThemeVariantOption falls back to default variant', () {
     final option = resolveAppThemeVariantOption('unknown-variant');
 
     expect(option.variant, defaultThemeVariant);
-    expect(option.variant, DynamicSchemeVariant.rainbow);
+    expect(option.variant, DynamicSchemeVariant.tonalSpot);
   });
 
   testWidgets('localizedLabel resolves through l10n', (tester) async {

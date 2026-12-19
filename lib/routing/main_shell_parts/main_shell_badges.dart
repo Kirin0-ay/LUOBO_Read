@@ -1,10 +1,14 @@
 part of '../main_shell.dart';
 
 class _NavItem {
+  final String iconPath;
+  final String selectedIconPath;
   final IconData icon;
   final IconData selectedIcon;
   final String labelKey;
   const _NavItem({
+    required this.iconPath,
+    required this.selectedIconPath,
     required this.icon,
     required this.selectedIcon,
     required this.labelKey,
@@ -31,12 +35,12 @@ class _BadgeIcon extends StatelessWidget {
           top: -2,
           child: ExcludeSemantics(
             child: Container(
-              width: 8,
-              height: 8,
+              width: 10,
+              height: 10,
               decoration: BoxDecoration(
-                color: cs.primary,
-                shape: BoxShape.circle,
-                border: Border.all(color: cs.surface, width: 1.2),
+                color: AppStatusColors.updateAccent,
+                borderRadius: BorderRadius.circular(AppRadius.full),
+                border: Border.all(color: cs.surface, width: 1.5),
               ),
             ),
           ),
@@ -53,16 +57,10 @@ class _NoticeBadgeIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: RemoteNoticeService.unreadActiveCount,
-      builder: (_, count, _) {
-        return ValueListenableBuilder<bool>(
-          valueListenable: AppUpdateService.hasUnseenUpdate,
-          builder: (_, hasUnseenUpdate, _) {
-            final showBadge = count > 0 || hasUnseenUpdate;
-            return _BadgeIcon(showBadge: showBadge, child: child);
-          },
-        );
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppUpdateService.hasUnseenUpdate,
+      builder: (_, hasUnseenUpdate, _) {
+        return _BadgeIcon(showBadge: hasUnseenUpdate, child: child);
       },
     );
   }

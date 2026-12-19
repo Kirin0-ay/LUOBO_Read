@@ -24,29 +24,81 @@ class _ReaderSettingsPanel extends StatefulWidget {
 class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
   final _user = UserManager();
   final _stats = ImageLoadStats();
-  late final TextEditingController _upscaleServerController;
+  late final TextEditingController _upscaleLanController;
+  late final TextEditingController _upscaleRemoteController;
   bool _isDraggingBrightness = false;
   bool _autoScrollExpanded = false;
   bool _zoomExpanded = false;
+  bool _checkingUpscaleEndpoint = false;
 
   @override
   void initState() {
     super.initState();
     _stats.addListener(_onStatsChanged);
-    _upscaleServerController = TextEditingController(
-      text: _user.readerUpscaleServerUrl,
+    _upscaleLanController = TextEditingController(
+      text: _user.readerUpscaleServerLanUrl,
     );
+    _upscaleRemoteController = TextEditingController(
+      text: _user.readerUpscaleServerRemoteUrl,
+    );
+    UpscaleService.syncEndpointConfig();
+    UpscaleService.endpointSwitcher.addListener(_onEndpointChanged);
+    unawaited(_refreshUpscaleEndpoint());
   }
 
   @override
   void dispose() {
     _stats.removeListener(_onStatsChanged);
-    _upscaleServerController.dispose();
+    UpscaleService.endpointSwitcher.removeListener(_onEndpointChanged);
+    _upscaleLanController.dispose();
+    _upscaleRemoteController.dispose();
     super.dispose();
   }
 
   void _onStatsChanged() {
     if (mounted) setState(() {});
+  }
+
+  void _onEndpointChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _refreshUpscaleEndpoint({bool force = false}) async {
+    if (!_user.hasReaderUpscaleServerAddress) return;
+    await UpscaleService.resolveEndpoint(force: force);
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _detectUpscaleEndpoint() async {
+    if (_checkingUpscaleEndpoint) return;
+    setState(() => _checkingUpscaleEndpoint = true);
+    try {
+      await UpscaleService.refreshEndpoint();
+      if (_user.hasReaderUpscaleServerAddress) {
+        await UpscaleService.resolveEndpoint();
+      }
+    } finally {
+      if (mounted) setState(() => _checkingUpscaleEndpoint = false);
+    }
+  }
+
+  void _saveUpscaleEndpoints() {
+    _user.setReaderUpscaleServerLanUrl(_upscaleLanController.text.trim());
+    _user.setReaderUpscaleServerRemoteUrl(_upscaleRemoteController.text.trim());
+    UpscaleService.syncEndpointConfig();
+    setState(() {});
+    unawaited(_refreshUpscaleEndpoint(force: true));
+  }
+
+  String _upscaleModeLabel(AppLocalizations l10n) {
+    switch (UpscaleService.endpointSwitcher.mode) {
+      case EndpointMode.lan:
+        return l10n.readerUpscaleModeLan;
+      case EndpointMode.remote:
+        return l10n.readerUpscaleModeRemote;
+      case EndpointMode.unknown:
+        return l10n.readerUpscaleModeUnknown;
+    }
   }
 
   Widget _details({required bool expanded, required Widget child}) =>
@@ -69,6 +121,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
     ValueChanged<double>? onChangeStart,
     ValueChanged<double>? onChangeEnd,
     String Function(double)? semanticFormatterCallback,
+    Widget? leading,
   }) {
     final theme = Theme.of(context);
     return Column(
@@ -79,7 +132,13 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
           spacing: AppSpacing.sm,
           runSpacing: AppSpacing.xs,
           children: [
-            Text(title, style: theme.textTheme.bodyMedium),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (leading != null) ...[leading, const SizedBox(width: 6)],
+                Flexible(child: Text(title, style: theme.textTheme.bodyMedium)),
+              ],
+            ),
             Text(
               valueText,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -297,7 +356,31 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
 
   Widget _buildImageLoadingSettings(AppLocalizations l10n) {
     final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final avg = _stats.averageMs;
+    Widget highlight({required bool active, required Widget child}) {
+      final activeGradient = active
+          ? const LinearGradient(colors: [Color(0xFF38BDF8), Color(0xFFFF6B8B)])
+          : null;
+      return AnimatedContainer(
+        duration: adaptiveDuration(context, const Duration(milliseconds: 180)),
+        padding: const EdgeInsets.all(1.5),
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.lgR,
+          gradient: activeGradient,
+          color: activeGradient == null
+              ? cs.outlineVariant.withValues(alpha: 0.4)
+              : null,
+        ),
+        child: Material(
+          color: cs.surfaceBright,
+          borderRadius: AppRadius.lgR,
+          clipBehavior: Clip.antiAlias,
+          child: child,
+        ),
+      );
+    }
+
     return ReaderSettingsFold(
       key: const ValueKey('reader-image-loading-settings'),
       title: l10n.readerImageLoadingSection,
@@ -353,53 +436,152 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
             },
           ),
           const SizedBox(height: AppSpacing.md),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(l10n.readerUpscale),
-            subtitle: Text(l10n.readerUpscaleDesc),
-            value: _user.readerUpscaleEnabled,
-            onChanged: (v) {
-              _user.setReaderUpscaleEnabled(v);
-              setState(() {});
-              widget.onChanged();
-            },
+          highlight(
+            active: _user.readerUpscaleEnabled,
+            child: SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.sm,
+              ),
+              secondary: AppSvgIcon(
+                AppIcons.upscaleAi,
+                size: 20,
+                color: _user.readerUpscaleEnabled
+                    ? cs.primary
+                    : cs.onSurfaceVariant,
+              ),
+              title: Text(l10n.readerUpscale),
+              subtitle: Text(l10n.readerUpscaleDesc),
+              value: _user.readerUpscaleEnabled,
+              onChanged: (v) {
+                _user.setReaderUpscaleEnabled(v);
+                setState(() {});
+                widget.onChanged();
+              },
+            ),
           ),
           if (_user.readerUpscaleEnabled)
             Padding(
               padding: const EdgeInsets.only(top: AppSpacing.sm),
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _upscaleServerController,
-                      keyboardType: TextInputType.url,
-                      autocorrect: false,
-                      decoration: InputDecoration(
-                        labelText: l10n.readerUpscaleServer,
-                        hintText: l10n.readerUpscaleServerHint,
-                        isDense: true,
-                        border: const OutlineInputBorder(),
-                      ),
-                      onSubmitted: (v) {
-                        _user.setReaderUpscaleServerUrl(v);
-                        setState(() {});
-                      },
+                  TextField(
+                    controller: _upscaleLanController,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: l10n.readerUpscaleServerLan,
+                      hintText: l10n.readerUpscaleServerLanHint,
+                      isDense: true,
+                      border: const OutlineInputBorder(),
                     ),
+                    onSubmitted: (_) => _saveUpscaleEndpoints(),
                   ),
-                  const SizedBox(width: AppSpacing.sm),
-                  FilledButton.tonal(
-                    onPressed: () {
-                      _user.setReaderUpscaleServerUrl(
-                        _upscaleServerController.text,
-                      );
-                      FocusScope.of(context).unfocus();
+                  const SizedBox(height: AppSpacing.sm),
+                  TextField(
+                    controller: _upscaleRemoteController,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    decoration: InputDecoration(
+                      labelText: l10n.readerUpscaleServerRemote,
+                      hintText: l10n.readerUpscaleServerRemoteHint,
+                      isDense: true,
+                      border: const OutlineInputBorder(),
+                    ),
+                    onSubmitted: (_) => _saveUpscaleEndpoints(),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text(l10n.readerUpscaleServerAutoSwitch),
+                    subtitle: Text(l10n.readerUpscaleServerAutoSwitchDesc),
+                    value: _user.readerUpscaleServerAutoSwitch,
+                    onChanged: (v) {
+                      _user.setReaderUpscaleServerAutoSwitch(v);
+                      UpscaleService.syncEndpointConfig();
                       setState(() {});
+                      if (v) unawaited(_refreshUpscaleEndpoint(force: true));
                     },
-                    child: Text(l10n.readerUpscaleServerSave),
+                  ),
+                  if (_user.hasReaderUpscaleServerAddress)
+                    Container(
+                      padding: const EdgeInsets.only(top: AppSpacing.xs),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  _upscaleModeLabel(l10n),
+                                  style: Theme.of(context).textTheme.labelMedium
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: _checkingUpscaleEndpoint
+                                    ? null
+                                    : () => unawaited(_detectUpscaleEndpoint()),
+                                icon: _checkingUpscaleEndpoint
+                                    ? const SizedBox.square(
+                                        dimension: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(Icons.sync_rounded, size: 16),
+                                label: Text(l10n.readerUpscaleDetectNow),
+                              ),
+                            ],
+                          ),
+                          if (UpscaleService
+                              .endpointSwitcher
+                              .activeUrl
+                              .isNotEmpty)
+                            SelectableText(
+                              l10n.readerUpscaleActiveAddress(
+                                UpscaleService.endpointSwitcher.activeUrl,
+                              ),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                    fontFamily: 'monospace',
+                                  ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: FilledButton.tonal(
+                      onPressed: () {
+                        _saveUpscaleEndpoints();
+                        FocusScope.of(context).unfocus();
+                      },
+                      child: Text(l10n.readerUpscaleServerSave),
+                    ),
                   ),
                 ],
               ),
             ),
+          const SizedBox(height: AppSpacing.md),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: AppSvgIcon(
+              AppIcons.autoCrop,
+              size: 20,
+              color: cs.onSurfaceVariant,
+            ),
+            title: Text(l10n.readerAutoCropMargins),
+            subtitle: Text(l10n.readerAutoCropMarginsDesc),
+            value: _user.readerAutoCropMargins,
+            onChanged: (v) {
+              _user.setReaderAutoCropMargins(v);
+              setState(() {});
+              widget.onChanged();
+            },
+          ),
         ],
       ),
     );
@@ -409,6 +591,13 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    Widget segmentIcon(String assetPath) => Builder(
+      builder: (context) {
+        final color = IconTheme.of(context).color ?? cs.onSurfaceVariant;
+        return AppSvgIcon(assetPath, size: 18, color: color);
+      },
+    );
     final isPageMode = _user.readerMode == 1;
     final disableTopToBottom = isPageMode && _user.readerDoublePage;
     final selectedDirection =
@@ -448,12 +637,12 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                       segments: [
                         ButtonSegment(
                           value: 0,
-                          icon: const Icon(Icons.view_day),
+                          icon: segmentIcon(AppIcons.readVertical),
                           label: Text(l10n.readerScrollMode),
                         ),
                         ButtonSegment(
                           value: 1,
-                          icon: const Icon(Icons.auto_stories),
+                          icon: segmentIcon(AppIcons.readHorizontal),
                           label: Text(l10n.readerPageMode),
                         ),
                       ],
@@ -475,18 +664,18 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                       segments: [
                         ButtonSegment(
                           value: 0,
-                          icon: const Icon(Icons.arrow_forward),
+                          icon: segmentIcon(AppIcons.readHorizontal),
                           label: Text(l10n.readerLeftToRight),
                         ),
                         ButtonSegment(
                           value: 1,
-                          icon: const Icon(Icons.arrow_back),
+                          icon: segmentIcon(AppIcons.readHorizontal),
                           label: Text(l10n.readerRightToLeft),
                         ),
                         ButtonSegment(
                           value: 2,
                           enabled: !disableTopToBottom,
-                          icon: const Icon(Icons.arrow_downward),
+                          icon: segmentIcon(AppIcons.readVertical),
                           label: Text(l10n.readerTopToBottom),
                         ),
                       ],
@@ -501,6 +690,11 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                       const SizedBox(height: AppSpacing.xs),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
+                        secondary: AppSvgIcon(
+                          AppIcons.readDouble,
+                          size: 20,
+                          color: cs.primary,
+                        ),
                         title: Text(l10n.readerDoublePage),
                         value: _user.readerDoublePage,
                         onChanged: (v) {
@@ -523,6 +717,17 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                             widget.onChanged();
                           },
                         ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(l10n.readerSplitWideSpreads),
+                        subtitle: Text(l10n.readerSplitWideSpreadsDesc),
+                        value: _user.readerSplitWideSpreads,
+                        onChanged: (v) {
+                          _user.setReaderSplitWideSpreads(v);
+                          setState(() {});
+                          widget.onChanged();
+                        },
+                      ),
                     ],
                   ],
                 ),
@@ -531,6 +736,11 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
               if (isDark) ...[
                 SettingsSection(
                   child: _slider(
+                    leading: AppSvgIcon(
+                      AppIcons.brightnessDim,
+                      size: 18,
+                      color: cs.onSurfaceVariant,
+                    ),
                     title: l10n.readerDimming,
                     valueText: '${(_user.readerDimming * 100).round()}%',
                     value: _user.readerDimming,

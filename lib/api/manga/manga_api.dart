@@ -8,6 +8,8 @@ import '../../models/chapter.dart';
 import '../../models/chapter_comment.dart';
 import '../../models/comic.dart';
 import '../../models/comic_comment.dart';
+import '../../sources/dio_scheduler_interceptor.dart';
+import '../../sources/request_scheduler.dart';
 import '../../utils/app_dio.dart';
 import '../../utils/chapter_comment_paging.dart';
 import '../../utils/comment_text.dart';
@@ -17,8 +19,10 @@ import '../api_transport.dart';
 
 class MangaApi {
   final ApiTransport _t;
+  final RequestScheduler? _copyScheduler;
 
-  MangaApi(this._t);
+  MangaApi(this._t, {RequestScheduler? copyScheduler})
+    : _copyScheduler = copyScheduler;
 
   /// 从 JSON 中安全取出对象列表，跳过结构不符的条目。
   ///
@@ -312,6 +316,8 @@ class MangaApi {
             handler.next(options);
           },
         ),
+        if (_copyScheduler != null)
+          RequestSchedulerInterceptor(scheduler: _copyScheduler),
       ],
     );
   }

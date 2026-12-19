@@ -339,12 +339,25 @@ class NetworkProxy {
 
   static bool _isLocalUri(Uri uri) {
     final host = uri.host.toLowerCase();
-    return host == 'localhost' ||
+    if (host == 'localhost' ||
         host == '::1' ||
         host.startsWith('127.') ||
         host.startsWith('10.') ||
         host.startsWith('192.168.') ||
-        RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.').hasMatch(host);
+        RegExp(r'^172\.(1[6-9]|2\d|3[0-1])\.').hasMatch(host)) {
+      return true;
+    }
+    // Tailscale 使用 100.64.0.0/10（CGNAT）网段，访问电脑书库/超分服务
+    // 应直连，不能被系统或手动代理接管。
+    if (host.startsWith('100.')) {
+      final parts = host.split('.');
+      if (parts.length == 4) {
+        final second = int.tryParse(parts[1]);
+        if (second != null && second >= 64 && second <= 127) return true;
+      }
+    }
+    if (host.startsWith('fd7a:115c:a1e0:')) return true;
+    return false;
   }
 
   /// 镜像下载直连：候选镜像（当前选中 + 其余内置/自定义）都按直连处理，

@@ -237,6 +237,7 @@ class UserManager extends ChangeNotifier {
   bool get readerInstantPageTurn => reader.instantPageTurn;
   bool get readerDoublePage => reader.doublePage;
   bool get readerDoublePageCoverAlone => reader.doublePageCoverAlone;
+  bool get readerSplitWideSpreads => reader.splitWideSpreads;
   bool get readerPageRTL => reader.pageRTL;
   bool get readerPageVertical => reader.pageVertical;
   double get readerDimming => reader.dimming;
@@ -253,6 +254,11 @@ class UserManager extends ChangeNotifier {
   int get imageRetryCount => reader.imageRetryCount;
   bool get readerUpscaleEnabled => reader.upscaleEnabled;
   String get readerUpscaleServerUrl => reader.upscaleServerUrl;
+  String get readerUpscaleServerLanUrl => reader.upscaleServerLanUrl;
+  String get readerUpscaleServerRemoteUrl => reader.upscaleServerRemoteUrl;
+  bool get readerUpscaleServerAutoSwitch => reader.upscaleServerAutoSwitch;
+  bool get hasReaderUpscaleServerAddress => reader.hasUpscaleServerAddress;
+  bool get readerAutoCropMargins => reader.autoCropMargins;
   bool get commentCompactLayout => comment.compactLayout;
   bool get commentShowAvatar => comment.showAvatar;
   bool get commentShowUserName => comment.showUserName;

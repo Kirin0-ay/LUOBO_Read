@@ -44,6 +44,74 @@ void main() {
     expect(loads, 1);
   });
 
+  testWidgets('autoFillViewport loads more until content fills the viewport', (
+    tester,
+  ) async {
+    var loads = 0;
+    const target = ValueKey('auto-fill-scroll-target');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ResultScrollListener(
+          canScrollUp: false,
+          onCanScrollUpChanged: (_) {},
+          onLoadMore: () => loads++,
+          autoFillViewport: true,
+          child: const SizedBox.expand(key: target),
+        ),
+      ),
+    );
+    final context = tester.element(find.byKey(target));
+    ScrollMetricsNotification(
+      metrics: _metrics(pixels: 0, maxScrollExtent: 0),
+      context: context,
+    ).dispatch(context);
+    await tester.pump();
+    expect(loads, 1);
+
+    // 内容已可滚动且足够长时不再自动加载。
+    ScrollMetricsNotification(
+      metrics: _metrics(pixels: 0, maxScrollExtent: 600),
+      context: context,
+    ).dispatch(context);
+    await tester.pump();
+    expect(loads, 1);
+
+    // 已经向下滚动时不因内容尺寸变化而自动翻页。
+    ScrollMetricsNotification(
+      metrics: _metrics(pixels: 500, maxScrollExtent: 600),
+      context: context,
+    ).dispatch(context);
+    await tester.pump();
+    expect(loads, 1);
+  });
+
+  testWidgets(
+    'autoFillViewport triggers automatically for short scrollable content',
+    (tester) async {
+      var loads = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResultScrollListener(
+            canScrollUp: false,
+            onCanScrollUpChanged: (_) {},
+            onLoadMore: () => loads++,
+            autoFillViewport: true,
+            child: const CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(height: 100, child: Text('short')),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(loads, greaterThanOrEqualTo(1));
+    },
+  );
+
   testWidgets('same-frame scroll reversal reports the final position', (
     tester,
   ) async {

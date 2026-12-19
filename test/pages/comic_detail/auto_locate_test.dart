@@ -12,6 +12,7 @@ import 'package:luobo_read/models/comic.dart' hide Theme;
 import 'package:luobo_read/models/reader_settings.dart';
 import 'package:luobo_read/pages/comic_detail_page.dart';
 import 'package:luobo_read/routing/app_router.dart';
+import 'package:luobo_read/utils/comic_favorite_store.dart';
 import 'package:luobo_read/utils/download_manager.dart';
 import 'package:luobo_read/utils/reading_history.dart';
 import 'package:luobo_read/widgets/book_brief.dart';
@@ -575,5 +576,25 @@ void main() {
     expect(find.byTooltip(_backToTop), findsNothing);
     expect(find.byTooltip('正序（旧→新）'), findsNothing);
     expect(find.byTooltip(_enable), findsNothing);
+  });
+
+  testWidgets('收藏改为本地收藏，无需 uuid 也不请求服务端', (tester) async {
+    screen(tester, const Size(375, 667));
+    await ComicFavoriteStore().resetForTesting();
+    addTearDown(() => ComicFavoriteStore().resetForTesting());
+    await openDetail(tester, _Manga(total: 1, hasGroup: false));
+    expect(find.text('收藏'), findsOneWidget);
+
+    await tester.tap(find.text('收藏'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, '已收藏'), findsOneWidget);
+    expect(ComicFavoriteStore().isFavorite(_pathWord), isTrue);
+    expect(ComicFavoriteStore().items.single.comic.name, '测试漫画');
+
+    await tester.tap(find.widgetWithText(FilledButton, '已收藏'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, '收藏'), findsOneWidget);
+    expect(ComicFavoriteStore().isFavorite(_pathWord), isFalse);
+    expect(tester.takeException(), isNull);
   });
 }

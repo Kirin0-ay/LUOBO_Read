@@ -10,12 +10,12 @@ class AppShadows {
 
   static List<BoxShadow> sm(ColorScheme cs) => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.06),
+      color: const Color(0xFF1E2433).withValues(alpha: 0.06),
       blurRadius: 8,
       offset: const Offset(0, 2),
     ),
     BoxShadow(
-      color: cs.shadow.withValues(alpha: 0.03),
+      color: cs.shadow.withValues(alpha: 0.02),
       blurRadius: 3,
       offset: const Offset(0, 1),
     ),
@@ -23,12 +23,12 @@ class AppShadows {
 
   static List<BoxShadow> md(ColorScheme cs) => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.08),
+      color: const Color(0xFF1E2433).withValues(alpha: 0.09),
       blurRadius: 18,
       offset: const Offset(0, 6),
     ),
     BoxShadow(
-      color: cs.shadow.withValues(alpha: 0.04),
+      color: cs.shadow.withValues(alpha: 0.03),
       blurRadius: 6,
       offset: const Offset(0, 2),
     ),
@@ -36,12 +36,12 @@ class AppShadows {
 
   static List<BoxShadow> lg(ColorScheme cs) => [
     BoxShadow(
-      color: Colors.black.withValues(alpha: 0.12),
+      color: const Color(0xFF1E2433).withValues(alpha: 0.13),
       blurRadius: 28,
       offset: const Offset(0, 10),
     ),
     BoxShadow(
-      color: cs.shadow.withValues(alpha: 0.06),
+      color: cs.shadow.withValues(alpha: 0.04),
       blurRadius: 10,
       offset: const Offset(0, 4),
     ),
@@ -49,5 +49,5 @@ class AppShadows {
 
   /// Navigation bar / toast floating elevation tint.
   static Color floatingTint([double alpha = 0.15]) =>
-      Colors.black.withValues(alpha: alpha);
+      const Color(0xFF1E2433).withValues(alpha: alpha);
 }

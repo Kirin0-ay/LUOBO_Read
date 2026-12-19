@@ -221,6 +221,7 @@ extension _ComicDetailUiBuilders on _ComicDetailPageState {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       visualDensity: VisualDensity.compact,
+      shape: const StadiumBorder(),
     );
 
     return Row(
@@ -259,14 +260,10 @@ extension _ComicDetailUiBuilders on _ComicDetailPageState {
         const SizedBox(width: 10),
         Expanded(
           child: FilledButton.tonalIcon(
-            onPressed:
-                comic.uuid == null ||
-                    comic.uuid!.isEmpty ||
-                    _collectStateLoading ||
-                    _collecting
+            onPressed: _collectStateLoading || _collecting
                 ? null
                 : _toggleCollect,
-            // 用爱心区分「收藏」（服务端）与右上角的「书签」（本地）。
+            // 用爱心区分「收藏」（本地漫画收藏）与右上角的「书签」（阅读进度书签）。
             icon: Icon(
               _isCollected ? Icons.favorite : Icons.favorite_border,
               size: 18,

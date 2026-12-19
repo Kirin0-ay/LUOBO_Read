@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -15,11 +16,14 @@ import '../models/reader_settings.dart';
 import '../repositories/comic_detail_repository.dart';
 import '../routing/app_router.dart';
 import '../theme/app_icon_sizes.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
 import '../utils/bookmark_store.dart';
+import '../utils/comic_favorite_store.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/download_manager.dart';
 import '../utils/kira_links.dart';
@@ -149,6 +153,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   int? _lastBrowseChapterListPage;
   int _lastBrowsePage = 1;
   int _lastBrowseTotalPage = 0;
+  DateTime? _lastBrowseUpdatedAt;
   Set<String> _readChapterUuids = const <String>{};
 
   /// extension part 文件里的成员不是 State 子类成员，不能直接调用受保护的
@@ -159,6 +164,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   double _readingActionsHeight = 0;
 
   final _bookmarkStore = BookmarkStore();
+  final _favoriteStore = ComicFavoriteStore();
 
   /// 这部漫画是否已出现在书签页（只有分组也算）。
   bool _bookmarkGrouped = false;
@@ -174,13 +180,16 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
     _lastBrowseName = widget.lastBrowseName;
     _downloads.addListener(_handleDownloadChanged);
     _bookmarkStore.addListener(_handleBookmarkChanged);
+    _favoriteStore.addListener(_handleFavoriteChanged);
     _detailScrollController.addListener(_updateBackToTopVisibility);
     unawaited(_loadBookmarkGroup());
+    unawaited(_favoriteStore.init());
     unawaited(_initializePage());
   }
 
   @override
   void dispose() {
+    _favoriteStore.removeListener(_handleFavoriteChanged);
     _bookmarkStore.removeListener(_handleBookmarkChanged);
     _downloads.removeListener(_handleDownloadChanged);
     _locateHighlightTimer?.cancel();
@@ -196,6 +205,14 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   void _handleBookmarkChanged() {
     if (!mounted) return;
     setState(() => _bookmarkGrouped = _bookmarkStore.hasGroup(widget.pathWord));
+  }
+
+  void _handleFavoriteChanged() {
+    if (!mounted) return;
+    setState(() {
+      _isCollected = _favoriteStore.isFavorite(widget.pathWord);
+      _collectStateLoading = false;
+    });
   }
 
   /// 右上角书签按钮：把这部漫画加进书签页。只登记分组、不写具体书签，
@@ -293,10 +310,27 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       _lastBrowseChapterListPage = record?.chapterListPage;
       _lastBrowsePage = record?.page ?? 1;
       _lastBrowseTotalPage = record?.totalPage ?? 0;
+      _lastBrowseUpdatedAt = record?.updatedAt;
       _readChapterUuids = <String>{...?record?.readChapterUuids};
     });
+    unawaited(_syncFavoriteProgressFromHistory());
     if (locateAfterLoad) _scheduleLastReadLocation();
     await _syncNextBrowseChapter();
+  }
+
+  Future<void> _syncFavoriteProgressFromHistory() async {
+    final chapterName = _lastBrowseName;
+    if (chapterName == null || chapterName.isEmpty) return;
+    final match = RegExp(r'第\s*(\d+)\s*[话話章回]').firstMatch(chapterName);
+    if (match == null) return;
+    final chapterNumber = int.tryParse(match.group(1)!);
+    if (chapterNumber == null) return;
+    await _favoriteStore.updateReadingProgress(
+      pathWord: widget.pathWord,
+      chapterName: chapterName,
+      chapterNumber: chapterNumber,
+      readAt: _lastBrowseUpdatedAt,
+    );
   }
 
   Future<void> _loadFromCache() async {
@@ -326,6 +360,11 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
       _isCollected = cached.isCollected;
       _loadingComic = false;
     });
+    if (canReuseCachedChapters && cached.chapterTotal > 0) {
+      unawaited(
+        _favoriteStore.updateChapterTotal(widget.pathWord, cached.chapterTotal),
+      );
+    }
     await _syncNextBrowseChapter();
   }
 
@@ -384,6 +423,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
         _loadingComic = false;
         _selectedGroup = selectedGroup;
       });
+      unawaited(_favoriteStore.refreshComicMetadata(comic));
 
       await _loadLocalHistory(group: selectedGroup);
       await _saveCache();
@@ -417,24 +457,12 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   }
 
   Future<void> _loadCollectState() async {
-    if (mounted) setState(() => _collectStateLoading = true);
-    try {
-      final query = await _api.manga.getComicQuery(widget.pathWord);
-      if (!mounted) return;
-      setState(() => _isCollected = query['collect'] != null);
-      await _saveCache();
-    } catch (e, stack) {
-      unawaited(
-        AppLogger.instance.recordWarning(
-          e,
-          stackTrace: stack,
-          source: 'comic_detail.load_collect_state',
-        ),
-      );
-    } finally {
-      // 失败也要放开：按钮不能被永久禁用。
-      if (mounted) setState(() => _collectStateLoading = false);
-    }
+    await _favoriteStore.init();
+    if (!mounted) return;
+    setState(() {
+      _isCollected = _favoriteStore.isFavorite(widget.pathWord);
+      _collectStateLoading = false;
+    });
   }
 
   Future<void> _loadChapterPage(
@@ -468,6 +496,9 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
           _selectionMode = false;
           _selectedChapterIds.clear();
         });
+        unawaited(
+          _favoriteStore.updateChapterTotal(widget.pathWord, cached.total),
+        );
         if (locateAfterLoad) {
           _scheduleLastReadLocation();
         } else {
@@ -507,6 +538,9 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
         _loadingChapters = false;
         _keepShowingCachedChapters = false;
       });
+      unawaited(
+        _favoriteStore.updateChapterTotal(widget.pathWord, result.total),
+      );
       if (locateAfterLoad) {
         _scheduleLastReadLocation();
       } else {
@@ -605,7 +639,7 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
               _downloads.downloadedChapterIds(widget.pathWord).isNotEmpty)
             IconButton(
               key: const ValueKey('comic_downloads_action'),
-              icon: const Icon(Icons.download_for_offline),
+              icon: const AppSvgIcon(AppIcons.download, size: 22),
               tooltip: AppLocalizations.of(context)!.downloadCenterTitle,
               onPressed: () => context
                   .pushNamed(AppRoutes.downloadCenter)
@@ -613,10 +647,12 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
             ),
           IconButton(
             key: const ValueKey('comic_detail_bookmark'),
-            icon: Icon(
+            icon: AppSvgIcon(
               _bookmarkGrouped
-                  ? Icons.bookmark_added
-                  : Icons.bookmark_add_outlined,
+                  ? AppIcons.bookmarkFilled
+                  : AppIcons.bookmarkOutline,
+              size: 22,
+              color: _bookmarkGrouped ? cs.primary : null,
             ),
             tooltip: _bookmarkGrouped
                 ? AppLocalizations.of(context)!.bookmarkRemove

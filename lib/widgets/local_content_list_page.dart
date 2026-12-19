@@ -8,8 +8,9 @@ import 'package:path_provider/path_provider.dart';
 import '../l10n/app_localizations.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../utils/comic_archive_source.dart';
 import '../utils/cover_brightness_filter.dart';
-import '../utils/download_manager.dart' show LocalComicEntry;
+import '../utils/download_manager.dart' show LocalComicEntry, LocalComicInfo;
 import '../utils/toast.dart';
 import 'cover_selection_badge.dart';
 
@@ -26,8 +27,11 @@ abstract class LocalContentEntry {
 /// Adapter for [LocalComicEntry].
 class ComicLocalContentEntry implements LocalContentEntry {
   final LocalComicEntry _entry;
+  final String? importedLabel;
 
-  const ComicLocalContentEntry(this._entry);
+  const ComicLocalContentEntry(this._entry, {this.importedLabel});
+
+  LocalComicInfo get info => _entry.info;
 
   @override
   String get pathWord => _entry.info.comic.pathWord;
@@ -42,12 +46,36 @@ class ComicLocalContentEntry implements LocalContentEntry {
   int get downloadedCount => _entry.downloadedCount;
 
   @override
-  String get subtitle => _entry.info.comic.authors.isNotEmpty
-      ? _entry.info.comic.authors.map((item) => item.name).join(' / ')
-      : _entry.info.comic.pathWord;
+  String get subtitle {
+    final comic = _entry.info.comic;
+    if (comic.authors.isNotEmpty) {
+      return comic.authors.map((item) => item.name).join(' / ');
+    }
+    if (comic.pathWord.startsWith('zip_') && importedLabel != null) {
+      return importedLabel!;
+    }
+    return comic.pathWord;
+  }
 
   @override
   IconData get fallbackIcon => Icons.broken_image_outlined;
+}
+
+/// 本地内容的一个分组（例如按导入的漫画文件夹分组）。
+class LocalContentGroup {
+  final String key;
+  final String? title;
+  final String? subtitle;
+  final bool canRefresh;
+  final List<LocalContentEntry> items;
+
+  const LocalContentGroup({
+    required this.key,
+    required this.items,
+    this.title,
+    this.subtitle,
+    this.canRefresh = false,
+  });
 }
 
 class LocalContentListPage extends StatefulWidget {
@@ -83,6 +111,17 @@ class LocalContentListPage extends StatefulWidget {
   final Future<void> Function(Set<String> pathWords) deleteLocalItems;
   final void Function(BuildContext context, String pathWord) onOpenDetail;
 
+  /// 可选：把条目按文件夹等维度分组显示。
+  final List<LocalContentGroup> Function(List<LocalContentEntry> items)?
+  buildGroups;
+
+  /// 刷新某个分组（分组 key 由 [buildGroups] 返回）。
+  final Future<void> Function(String key)? onRefreshGroup;
+
+  /// 删除某个分组在应用内的漫画记录（不删除原文件）。
+  final Future<void> Function(String key)? onDeleteGroup;
+  final Set<String> refreshingGroupKeys;
+
   const LocalContentListPage({
     super.key,
     this.embedded = false,
@@ -105,6 +144,10 @@ class LocalContentListPage extends StatefulWidget {
     required this.getLocalItems,
     required this.deleteLocalItems,
     required this.onOpenDetail,
+    this.buildGroups,
+    this.onRefreshGroup,
+    this.onDeleteGroup,
+    this.refreshingGroupKeys = const {},
   }) : assert(!asSliver || embedded);
 
   @override
@@ -113,6 +156,7 @@ class LocalContentListPage extends StatefulWidget {
 
 class _LocalContentListPageState extends State<LocalContentListPage> {
   final Set<String> _selectedPathWords = {};
+  final Set<String> _collapsedGroupKeys = {};
   bool _selectionMode = false;
   bool _loading = true;
 
@@ -265,52 +309,156 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final items = widget.getLocalItems();
-
-    final grid = SliverPadding(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      sliver: SliverGrid.builder(
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 150,
-          childAspectRatio: widget.gridAspectRatio,
-          mainAxisSpacing: AppSpacing.md,
-          crossAxisSpacing: AppSpacing.md,
-        ),
-        itemCount: items.length,
-        itemBuilder: (_, index) {
-          final item = items[index];
-          final pathWord = item.pathWord;
-          final selected = _selectedPathWords.contains(pathWord);
-          return _LocalContentCard(
-            entry: item,
-            unitLabel: widget.unitLabel,
-            selected: selected,
-            selectionMode: _selectionMode,
-            onTap: () {
-              if (_selectionMode) {
-                setState(() {
-                  if (selected) {
-                    _selectedPathWords.remove(pathWord);
-                  } else {
-                    _selectedPathWords.add(pathWord);
-                  }
-                  if (_selectedPathWords.isEmpty) _selectionMode = false;
-                });
-                return;
-              }
-              widget.onOpenDetail(context, pathWord);
-            },
-            onLongPress: () => setState(() {
-              _selectionMode = true;
-              _selectedPathWords.add(pathWord);
-            }),
-          );
-        },
-      ),
+    final groups =
+        widget.buildGroups?.call(items) ??
+        [LocalContentGroup(key: '', items: items)];
+    final hasGroupHeaders = groups.any(
+      (group) => group.title != null && group.title!.isNotEmpty,
     );
+    final showEmpty = items.isEmpty && !hasGroupHeaders;
+
+    SliverPadding buildGrid(List<LocalContentEntry> entries) {
+      return SliverPadding(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        sliver: SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 150,
+            childAspectRatio: widget.gridAspectRatio,
+            mainAxisSpacing: AppSpacing.md,
+            crossAxisSpacing: AppSpacing.md,
+          ),
+          itemCount: entries.length,
+          itemBuilder: (_, index) {
+            final item = entries[index];
+            final pathWord = item.pathWord;
+            final selected = _selectedPathWords.contains(pathWord);
+            return _LocalContentCard(
+              entry: item,
+              unitLabel: widget.unitLabel,
+              selected: selected,
+              selectionMode: _selectionMode,
+              onTap: () {
+                if (_selectionMode) {
+                  setState(() {
+                    if (selected) {
+                      _selectedPathWords.remove(pathWord);
+                    } else {
+                      _selectedPathWords.add(pathWord);
+                    }
+                    if (_selectedPathWords.isEmpty) _selectionMode = false;
+                  });
+                  return;
+                }
+                widget.onOpenDetail(context, pathWord);
+              },
+              onLongPress: () => setState(() {
+                _selectionMode = true;
+                _selectedPathWords.add(pathWord);
+              }),
+            );
+          },
+        ),
+      );
+    }
+
+    Widget buildGroupHeader(LocalContentGroup group) {
+      final l10n = AppLocalizations.of(context)!;
+      final title = group.title ?? '';
+      final key = group.key;
+      final collapsed = _collapsedGroupKeys.contains(key);
+      final refreshing = widget.refreshingGroupKeys.contains(key);
+      final canRefresh =
+          group.canRefresh &&
+          widget.onRefreshGroup != null &&
+          !_selectionMode &&
+          !refreshing;
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.md,
+          0,
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: AppRadius.mdR,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: () {
+              setState(() {
+                if (!_collapsedGroupKeys.add(key)) {
+                  _collapsedGroupKeys.remove(key);
+                }
+              });
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  AnimatedRotation(
+                    turns: collapsed ? -0.25 : 0,
+                    duration: const Duration(milliseconds: 160),
+                    curve: Curves.easeOut,
+                    child: Icon(
+                      Icons.arrow_drop_down,
+                      size: 22,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (group.canRefresh && widget.onRefreshGroup != null)
+                    IconButton(
+                      tooltip: refreshing
+                          ? l10n.comicFolderRefreshing
+                          : l10n.comicFolderRefresh,
+                      onPressed: canRefresh
+                          ? () => widget.onRefreshGroup!(key)
+                          : null,
+                      icon: refreshing
+                          ? const SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded),
+                    ),
+                  if (group.canRefresh && widget.onDeleteGroup != null)
+                    IconButton(
+                      tooltip: l10n.comicFolderDelete,
+                      onPressed: refreshing || _selectionMode
+                          ? null
+                          : () => widget.onDeleteGroup!(key),
+                      icon: const Icon(Icons.delete_outline),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final contentSlivers = <Widget>[
+      for (final group in groups) ...[
+        if (group.title != null && group.title!.isNotEmpty)
+          SliverToBoxAdapter(child: buildGroupHeader(group)),
+        if (!_collapsedGroupKeys.contains(group.key) && group.items.isNotEmpty)
+          buildGrid(group.items),
+      ],
+    ];
 
     final body = _loading
         ? const Center(child: ExpressiveLoadingIndicator())
-        : items.isEmpty
+        : showEmpty
         ? Center(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -330,7 +478,7 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
               ],
             ),
           )
-        : CustomScrollView(slivers: [grid]);
+        : CustomScrollView(slivers: contentSlivers);
 
     if (widget.asSliver) {
       final trailing = widget.trailingAction;
@@ -353,7 +501,7 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
                 ),
               ),
             ),
-          if (_loading || items.isEmpty)
+          if (_loading || showEmpty)
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.lg),
@@ -361,7 +509,7 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
               ),
             )
           else
-            grid,
+            ...contentSlivers,
         ],
       );
     }
@@ -522,10 +670,12 @@ class _LocalContentCard extends StatelessWidget {
                     ClipRRect(
                       borderRadius: AppRadius.lgR,
                       child: SizedBox.expand(
-                        child: coverPath != null && File(coverPath).existsSync()
+                        child:
+                            coverPath != null &&
+                                LocalImageSource.exists(coverPath)
                             ? CoverBrightnessFilter(
-                                child: Image.file(
-                                  File(coverPath),
+                                child: Image(
+                                  image: LocalImageSource.provider(coverPath),
                                   fit: BoxFit.cover,
                                 ),
                               )

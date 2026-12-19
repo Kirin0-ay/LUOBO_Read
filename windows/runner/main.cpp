@@ -26,10 +26,18 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
 
   FlutterWindow window(project);
-  Win32Window::Point origin(10, 10);
-  Win32Window::Size size(440, 950);
+  Win32Window::Point origin(60, 48);
+  // 桌面端默认使用横向窗口；旧的竖屏尺寸会在下面被忽略。
+  Win32Window::Size size(1180, 780);
   RECT saved_bounds{};
-  const bool has_saved_bounds = window_state::Load(saved_bounds);
+  bool has_saved_bounds = window_state::Load(saved_bounds);
+  if (has_saved_bounds) {
+    const long saved_width = saved_bounds.right - saved_bounds.left;
+    const long saved_height = saved_bounds.bottom - saved_bounds.top;
+    if (saved_width < saved_height || saved_width < 800) {
+      has_saved_bounds = false;
+    }
+  }
   if (!window.Create(L"LUOBO Read", origin, size,
                      has_saved_bounds ? &saved_bounds : nullptr)) {
     return EXIT_FAILURE;

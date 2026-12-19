@@ -767,9 +767,10 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 AppSpacing.lg,
                 AppSpacing.md,
               ),
-              child: Center(
+              child: Align(
+                alignment: Alignment.centerLeft,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: const BoxConstraints(maxWidth: 520),
                   child: SizedBox(
                     width: double.infinity,
                     child: SegmentedButton<bool>(
@@ -845,11 +846,11 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 onRetry: _loadSettings,
               )
             : Align(
-                alignment: Alignment.topCenter,
+                alignment: Alignment.topLeft,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 720),
+                  constraints: const BoxConstraints(maxWidth: 1120),
                   child: ListView(
-                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    padding: const EdgeInsets.all(AppSpacing.xl),
                     children: [
                       if (_webDav) ...[
                         WebDavPanel(

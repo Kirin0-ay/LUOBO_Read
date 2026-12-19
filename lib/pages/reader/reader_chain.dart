@@ -298,6 +298,7 @@ extension _ReaderChain on _ReaderPageState {
         priorityBase: remainingPages,
         replaceWindow: false,
       );
+      _scheduleLocalUpscalePrefetch();
       // 追加后立即预加载该话评论，使分隔区评论按钮能显示数量
       if (_user.commentPreload) unawaited(_preloadComments(chapter: next));
       _scheduleChainLoadingReset(isPrev: false);

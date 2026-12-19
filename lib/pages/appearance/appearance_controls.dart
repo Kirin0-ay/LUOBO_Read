@@ -1,5 +1,29 @@
 part of '../appearance_page.dart';
 
+class _AppearanceIconBox extends StatelessWidget {
+  final Widget child;
+
+  const _AppearanceIconBox({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: 36,
+      height: 36,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: cs.primary.withValues(alpha: 0.10),
+        borderRadius: AppRadius.mdR,
+      ),
+      child: IconTheme.merge(
+        data: IconThemeData(color: cs.primary, size: 18),
+        child: child,
+      ),
+    );
+  }
+}
+
 class _AppearanceSliderControl extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -38,7 +62,16 @@ class _AppearanceSliderControl extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, color: colorScheme.onSurfaceVariant, size: 20),
+              Container(
+                width: 32,
+                height: 32,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: colorScheme.primary.withValues(alpha: 0.10),
+                  borderRadius: AppRadius.mdR,
+                ),
+                child: Icon(icon, color: colorScheme.primary, size: 18),
+              ),
               const SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: Column(
@@ -77,15 +110,15 @@ class _AppearanceSliderControl extends StatelessWidget {
 }
 
 class _NavOrderDestination extends StatelessWidget {
-  final IconData icon;
-  final IconData selectedIcon;
+  final String iconPath;
+  final String selectedIconPath;
   final String label;
   final bool selected;
   final BottomNavLabelMode labelMode;
 
   const _NavOrderDestination({
-    required this.icon,
-    required this.selectedIcon,
+    required this.iconPath,
+    required this.selectedIconPath,
     required this.label,
     required this.selected,
     required this.labelMode,
@@ -95,7 +128,7 @@ class _NavOrderDestination extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final foreground = selected ? cs.onSecondaryContainer : cs.onSurfaceVariant;
+    final foreground = selected ? cs.primary : cs.onSurfaceVariant;
     final showUnderLabel = labelMode == BottomNavLabelMode.always;
     final showCapsuleLabel =
         labelMode == BottomNavLabelMode.selectedOnly && selected;
@@ -113,7 +146,7 @@ class _NavOrderDestination extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: selected
-                        ? cs.secondaryContainer
+                        ? cs.primary.withValues(alpha: 0.14)
                         : Colors.transparent,
                     borderRadius: AppRadius.lgR,
                   ),
@@ -126,7 +159,11 @@ class _NavOrderDestination extends StatelessWidget {
                         ? Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(selectedIcon, color: foreground, size: 18),
+                              AppSvgIcon(
+                                selected ? selectedIconPath : iconPath,
+                                color: foreground,
+                                size: showCapsuleLabel ? 18 : 20,
+                              ),
                               const SizedBox(width: AppSpacing.xs),
                               Flexible(
                                 child: Text(
@@ -143,10 +180,10 @@ class _NavOrderDestination extends StatelessWidget {
                               ),
                             ],
                           )
-                        : Icon(
-                            selected ? selectedIcon : icon,
+                        : AppSvgIcon(
+                            selected ? selectedIconPath : iconPath,
                             color: foreground,
-                            size: 20,
+                            size: showCapsuleLabel ? 18 : 20,
                           ),
                   ),
                 ),
@@ -191,33 +228,41 @@ class _ThemeColorTile extends StatelessWidget {
       button: true,
       selected: selected,
       label: hex,
-      child: Material(
-        color: selected ? color.withValues(alpha: 0.14) : cs.surface,
-        shape: RoundedRectangleBorder(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: AppRadius.lgR,
-          side: BorderSide(
-            color: selected ? color.withValues(alpha: 0.65) : cs.outlineVariant,
-          ),
+          boxShadow: selected ? AppShadows.sm(cs) : const [],
         ),
-        child: InkWell(
-          borderRadius: AppRadius.lgR,
-          onTap: onTap,
-          child: SizedBox(
-            width: 48,
-            height: 48,
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: AppRadius.smR,
+        child: Material(
+          color: selected ? color.withValues(alpha: 0.14) : cs.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.lgR,
+            side: BorderSide(
+              color: selected
+                  ? color.withValues(alpha: 0.65)
+                  : cs.outlineVariant,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: AppRadius.lgR,
+            onTap: onTap,
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: AppRadius.smR,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -258,34 +303,40 @@ class _LogoOptionTile extends StatelessWidget {
       button: true,
       selected: selected,
       label: fileName,
-      child: Material(
-        color: selected ? cs.primary.withValues(alpha: 0.12) : cs.surface,
-        shape: RoundedRectangleBorder(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
           borderRadius: AppRadius.lgR,
-          side: BorderSide(
-            color: selected ? cs.primary : cs.outlineVariant,
-            width: selected ? 2 : 1,
-          ),
+          boxShadow: selected ? AppShadows.sm(cs) : const [],
         ),
-        child: InkWell(
-          borderRadius: AppRadius.lgR,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Stack(
-              children: [
-                Image.asset(assetPath, width: 48, height: 48),
-                if (selected)
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: Icon(
-                      Icons.check_circle,
-                      size: 14,
-                      color: cs.primary,
+        child: Material(
+          color: selected ? cs.primary.withValues(alpha: 0.12) : cs.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppRadius.lgR,
+            side: BorderSide(
+              color: selected ? cs.primary : cs.outlineVariant,
+              width: selected ? 2 : 1,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: AppRadius.lgR,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Stack(
+                children: [
+                  Image.asset(assetPath, width: 48, height: 48),
+                  if (selected)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: Icon(
+                        Icons.check_circle,
+                        size: 14,
+                        color: cs.primary,
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

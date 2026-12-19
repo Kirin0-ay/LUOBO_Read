@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,10 +9,11 @@ import 'package:google_nav_bar/google_nav_bar.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/user_manager.dart';
-import '../theme/app_icon_sizes.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_status_colors.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_update.dart';
 import '../utils/dialog_width.dart';
@@ -19,7 +21,6 @@ import '../utils/remote_notice_service.dart';
 import '../utils/settings_rebuild_guard.dart';
 import '../utils/toast.dart';
 import '../widgets/nav_bar_inset.dart';
-import 'app_router.dart';
 import 'branch_activation.dart';
 
 part 'main_shell_parts/main_shell_badges.dart';
@@ -30,10 +31,10 @@ part 'main_shell_parts/main_shell_branch_container.dart';
 // The branch order in StatefulShellRoute must match this.
 const _navKeyToBranchIndex = {
   'comic': 0,
-  'search': 1,
-  'bookshelf': 2,
-  'profile': 3,
-  'novel': 4,
+  'bookshelf': 1,
+  'profile': 2,
+  'novel': 3,
+  'browse': 4,
 };
 
 List<String> _visibleNavKeys(UserManager user) {
@@ -85,7 +86,6 @@ class _MainShellState extends State<MainShell>
   /// 底栏实际占用高度（含安全区与悬浮留白），用于把页面 FAB 顶到底栏上方。
   final _navBarHeight = ValueNotifier<double>(0);
 
-  bool _didAutoCheckUpdate = false;
   bool _didCheckDisclaimer = false;
   bool _didCheckRemoteNotice = false;
   DateTime? _lastBackAttemptAt;
@@ -129,8 +129,6 @@ class _MainShellState extends State<MainShell>
     if (!mounted) return;
     _restoreLastBranch();
     _maybeCheckRemoteNotice();
-    if (!mounted) return;
-    await _maybeAutoCheckUpdate();
   }
 
   void _restoreLastBranch() {
@@ -175,12 +173,6 @@ class _MainShellState extends State<MainShell>
     l10n.appDisclaimerItem6,
   ];
 
-  Future<void> _maybeAutoCheckUpdate() async {
-    if (!mounted || _didAutoCheckUpdate) return;
-    _didAutoCheckUpdate = true;
-    await AppUpdateService.checkOnStartup(context);
-  }
-
   void _maybeCheckRemoteNotice() {
     if (!mounted || _didCheckRemoteNotice || !_user.remoteNoticeEnabled) return;
     _didCheckRemoteNotice = true;
@@ -189,29 +181,32 @@ class _MainShellState extends State<MainShell>
 
   static const _navItemData = {
     'comic': _NavItem(
+      iconPath: AppIcons.navComicOutline,
+      selectedIconPath: AppIcons.navComicFilled,
       icon: Icons.menu_book_outlined,
-      selectedIcon: Icons.menu_book,
+      selectedIcon: Icons.menu_book_rounded,
       labelKey: 'comic',
     ),
     'novel': _NavItem(
+      iconPath: AppIcons.navNovelOutline,
+      selectedIconPath: AppIcons.navNovelFilled,
       icon: Icons.auto_stories_outlined,
-      selectedIcon: Icons.auto_stories,
+      selectedIcon: Icons.auto_stories_rounded,
       labelKey: 'novel',
-    ),
-    'search': _NavItem(
-      icon: Icons.search_outlined,
-      selectedIcon: Icons.search,
-      labelKey: 'search',
     ),
     // 书架用爱心：bookmark 图标留给「书签」功能。
     'bookshelf': _NavItem(
-      icon: Icons.favorite_border,
-      selectedIcon: Icons.favorite,
+      iconPath: AppIcons.navBookshelfOutline,
+      selectedIconPath: AppIcons.navBookshelfFilled,
+      icon: Icons.favorite_border_rounded,
+      selectedIcon: Icons.favorite_rounded,
       labelKey: 'bookshelf',
     ),
     'profile': _NavItem(
-      icon: Icons.person_outline,
-      selectedIcon: Icons.person,
+      iconPath: AppIcons.navProfileOutline,
+      selectedIconPath: AppIcons.navProfileFilled,
+      icon: Icons.person_outline_rounded,
+      selectedIcon: Icons.person_rounded,
       labelKey: 'profile',
     ),
   };
@@ -222,8 +217,6 @@ class _MainShellState extends State<MainShell>
         return l10n.comicTabLabel;
       case 'novel':
         return l10n.novelTitle;
-      case 'search':
-        return l10n.searchTabLabel;
       case 'bookshelf':
         return l10n.bookshelfTabLabel;
       case 'profile':
@@ -334,6 +327,9 @@ class _MainShellState extends State<MainShell>
         _handleBackAttempt();
       },
       child: Scaffold(
+        backgroundColor: useSideNav
+            ? Theme.of(context).colorScheme.surfaceContainer
+            : null,
         // 悬浮模式必须让页面内容延伸到导航栏下方，否则底栏四周露出的是
         // Scaffold 背景色，看起来就成了「矩形里套一个胶囊」而非悬浮。
         extendBody: floatingNav,
@@ -356,14 +352,36 @@ class _MainShellState extends State<MainShell>
                           selectedIndex: selectedIndex,
                           l10n: l10n,
                         ),
-                        VerticalDivider(
-                          width: 1,
-                          thickness: 1,
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.outlineVariant.withValues(alpha: 0.6),
+                        Expanded(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Theme.of(context).scaffoldBackgroundColor,
+                              borderRadius: const BorderRadius.only(
+                                topLeft: Radius.circular(16),
+                              ),
+                              border: Border(
+                                top: BorderSide(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .outlineVariant
+                                      .withValues(alpha: 0.45),
+                                ),
+                                left: BorderSide(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .outlineVariant
+                                      .withValues(alpha: 0.45),
+                                ),
+                              ),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: const BorderRadius.only(
+                                topLeft: Radius.circular(16),
+                              ),
+                              child: _buildBranchArea(orderedKeys),
+                            ),
+                          ),
                         ),
-                        Expanded(child: _buildBranchArea(orderedKeys)),
                       ],
                     )
                   : _buildBranchArea(orderedKeys),
@@ -399,107 +417,136 @@ class _MainShellState extends State<MainShell>
         : widget.navigationShell;
   }
 
-  void _openSideNavShortcut(String routeName) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    context.pushNamed(routeName);
-  }
-
+  /// 桌面宽屏左侧导航：顶部主入口（漫画 / 轻小说 / 书架），底部固定
+  /// 「浏览」快捷入口与「我的」。选中项用圆角底色 + 加粗文字突出显示。
   Widget _buildSideNavRail({
     required List<String> orderedKeys,
     required int selectedIndex,
     required AppLocalizations l10n,
   }) {
     final cs = Theme.of(context).colorScheme;
+    final currentKey = _navKeyToBranchIndex.entries
+        .where((e) => e.value == widget.navigationShell.currentIndex)
+        .map((e) => e.key)
+        .firstOrNull;
+    final mainKeys = [
+      for (final key in orderedKeys)
+        if (key != 'profile') key,
+    ];
+    final showProfile = orderedKeys.contains('profile');
     return ColoredBox(
+      key: const ValueKey('main-side-nav'),
       color: cs.surfaceContainer,
       child: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: constraints.maxHeight),
-              child: IntrinsicHeight(
-                child: NavigationRail(
-                  selectedIndex: selectedIndex,
-                  onDestinationSelected: (index) => _goToDestination(
-                    orderedKeys,
-                    index,
-                    resetIfSelected: true,
+        child: SizedBox(
+          width: 82,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(
+                  top: AppSpacing.xs,
+                  bottom: AppSpacing.md,
+                ),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.mdR,
+                    border: Border.all(
+                      color: cs.outlineVariant.withValues(alpha: 0.5),
+                    ),
+                    boxShadow: AppShadows.sm(cs),
                   ),
-                  backgroundColor: Colors.transparent,
-                  labelType: NavigationRailLabelType.all,
-                  groupAlignment: 0.0,
-                  destinations: [
-                    for (final key in orderedKeys)
-                      _buildRailDestination(
-                        key: key,
-                        label: _navLabel(l10n, key),
-                      ),
-                  ],
-                  trailing: _buildSideNavShortcuts(l10n),
+                  child: ClipRRect(
+                    borderRadius: AppRadius.mdR,
+                    child: Image.asset(
+                      'assets/ic_launcher.png',
+                      width: 36,
+                      height: 36,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
                 ),
               ),
-            ),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.only(
+                    top: AppSpacing.sm,
+                    bottom: AppSpacing.sm,
+                  ),
+                  child: Column(
+                    children: [
+                      for (final key in mainKeys)
+                        _buildSideNavDestination(
+                          key: key,
+                          label: _navLabel(l10n, key),
+                          selected: key == currentKey,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _SideNavItem(
+                      key: const ValueKey('side-nav-browse'),
+                      iconPath: AppIcons.navBrowseOutline,
+                      selectedIconPath: AppIcons.navBrowseFilled,
+                      label: l10n.sideNavBrowseLabel,
+                      tooltip: l10n.browseHistoryTitle,
+                      selected: currentKey == 'browse',
+                      onTap: () {
+                        const branchIndex = 4;
+                        FocusManager.instance.primaryFocus?.unfocus();
+                        widget.navigationShell.goBranch(
+                          branchIndex,
+                          initialLocation:
+                              branchIndex ==
+                              widget.navigationShell.currentIndex,
+                        );
+                      },
+                    ),
+                    if (showProfile)
+                      _buildSideNavDestination(
+                        key: 'profile',
+                        label: _navLabel(l10n, 'profile'),
+                        selected: currentKey == 'profile',
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
 
-  Widget _buildSideNavShortcuts(AppLocalizations l10n) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 28,
-            child: Divider(
-              height: 1,
-              thickness: 1,
-              color: cs.outlineVariant.withValues(alpha: 0.6),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          _SideNavShortcutButton(
-            icon: Icons.bookmark_outline_rounded,
-            label: l10n.bookmarksTitle,
-            onTap: () => _openSideNavShortcut(AppRoutes.bookmarks),
-          ),
-          _SideNavShortcutButton(
-            icon: Icons.history_rounded,
-            label: l10n.sideNavBrowseLabel,
-            tooltip: l10n.browseHistoryTitle,
-            onTap: () => _openSideNavShortcut(AppRoutes.browseHistory),
-          ),
-          _SideNavShortcutButton(
-            icon: Icons.download_done_rounded,
-            label: l10n.sideNavDownloadLabel,
-            tooltip: l10n.downloadCenterTitle,
-            onTap: () => _openSideNavShortcut(AppRoutes.downloadCenter),
-          ),
-        ],
-      ),
-    );
-  }
-
-  NavigationRailDestination _buildRailDestination({
+  Widget _buildSideNavDestination({
     required String key,
     required String label,
+    required bool selected,
   }) {
     final item = _navItemData[key]!;
-    if (key != 'profile') {
-      return NavigationRailDestination(
-        icon: Icon(item.icon),
-        selectedIcon: Icon(item.selectedIcon),
-        label: Text(label),
-      );
-    }
-
-    return NavigationRailDestination(
-      icon: _NoticeBadgeIcon(child: Icon(item.icon)),
-      selectedIcon: _NoticeBadgeIcon(child: Icon(item.selectedIcon)),
-      label: Text(label),
+    return _SideNavItem(
+      key: ValueKey('side-nav-$key'),
+      iconPath: item.iconPath,
+      selectedIconPath: item.selectedIconPath,
+      label: label,
+      selected: selected,
+      showBadge: key == 'profile',
+      onTap: () {
+        final branchIndex = _navKeyToBranchIndex[key];
+        if (branchIndex != null) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          widget.navigationShell.goBranch(
+            branchIndex,
+            initialLocation: branchIndex == widget.navigationShell.currentIndex,
+          );
+        }
+        unawaited(_user.setLastNavKey(key));
+      },
     );
   }
 
@@ -522,6 +569,15 @@ class _MainShellState extends State<MainShell>
               _goToDestination(orderedKeys, index, resetIfSelected: true),
           backgroundColor: Colors.transparent,
           elevation: 0,
+          indicatorColor: cs.primary.withValues(alpha: 0.14),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return TextStyle(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? cs.primary : cs.onSurfaceVariant,
+            );
+          }),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: [
             for (final key in orderedKeys)
@@ -538,18 +594,24 @@ class _MainShellState extends State<MainShell>
     required String key,
     required String label,
   }) {
+    final cs = Theme.of(context).colorScheme;
     final item = _navItemData[key]!;
+    final Widget icon = AppSvgIcon(item.iconPath, color: cs.onSurfaceVariant);
+    final Widget selectedIcon = AppSvgIcon(
+      item.selectedIconPath,
+      color: cs.primary,
+    );
     if (key != 'profile') {
       return NavigationDestination(
-        icon: Icon(item.icon),
-        selectedIcon: Icon(item.selectedIcon),
+        icon: icon,
+        selectedIcon: selectedIcon,
         label: label,
       );
     }
 
     return NavigationDestination(
-      icon: _NoticeBadgeIcon(child: Icon(item.icon)),
-      selectedIcon: _NoticeBadgeIcon(child: Icon(item.selectedIcon)),
+      icon: _NoticeBadgeIcon(child: icon),
+      selectedIcon: _NoticeBadgeIcon(child: selectedIcon),
       label: label,
     );
   }
@@ -598,18 +660,22 @@ class _MainShellState extends State<MainShell>
             // Linear when reduced motion to avoid residual easing drift.
             curve: reducedMotion ? Curves.linear : Curves.easeInOut,
             color: cs.onSurfaceVariant,
-            activeColor: cs.onSecondaryContainer,
-            tabBackgroundColor: cs.secondaryContainer,
+            activeColor: cs.primary,
+            tabBackgroundColor: cs.primary.withValues(alpha: 0.14),
             rippleColor: cs.onSurface.withValues(alpha: 0.12),
             hoverColor: cs.onSurface.withValues(alpha: 0.08),
             padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             tabs: [
-              for (final key in orderedKeys)
+              for (var i = 0; i < orderedKeys.length; i++)
                 _buildGButton(
-                  key: key,
-                  label: showSelectedLabel ? _navLabel(l10n, key) : '',
+                  key: orderedKeys[i],
+                  label: showSelectedLabel
+                      ? _navLabel(l10n, orderedKeys[i])
+                      : '',
                   iconSize: iconSize,
+                  selected: i == selectedIndex,
+                  cs: cs,
                 ),
             ],
           ),
@@ -624,65 +690,130 @@ class _MainShellState extends State<MainShell>
     required String key,
     required String label,
     required double iconSize,
+    required bool selected,
+    required ColorScheme cs,
   }) {
     final item = _navItemData[key]!;
-    if (key != 'profile') {
-      return GButton(icon: item.selectedIcon, text: label);
-    }
-
+    final Widget svg = AppSvgIcon(
+      selected ? item.selectedIconPath : item.iconPath,
+      size: iconSize,
+      color: selected ? cs.primary : cs.onSurfaceVariant,
+    );
     return GButton(
+      // 保留现有 IconData：focus 测试按 GButton.icon 定位标签页。
       icon: item.selectedIcon,
       text: label,
-      leading: _NoticeBadgeIcon(child: Icon(item.selectedIcon, size: iconSize)),
+      leading: key == 'profile' ? _NoticeBadgeIcon(child: svg) : svg,
     );
   }
 }
 
-/// 侧边栏快捷入口按钮：与 [NavigationRailDestination] 保持相同的宽度与图文层级。
-class _SideNavShortcutButton extends StatelessWidget {
-  const _SideNavShortcutButton({
-    required this.icon,
+/// 侧边栏导航项：SVG 图标胶囊 + 文字标签；选中态使用主题色柔底 + 左侧主色
+/// 竖条 + 主色加粗文字，悬停有平滑反馈，桌面端更清晰醒目。
+class _SideNavItem extends StatefulWidget {
+  const _SideNavItem({
+    super.key,
+    required this.iconPath,
+    required this.selectedIconPath,
     required this.label,
+    required this.selected,
     required this.onTap,
     this.tooltip,
+    this.showBadge = false,
   });
 
-  final IconData icon;
+  final String iconPath;
+  final String selectedIconPath;
   final String label;
-  final String? tooltip;
+  final bool selected;
   final VoidCallback onTap;
+  final String? tooltip;
+  final bool showBadge;
+
+  @override
+  State<_SideNavItem> createState() => _SideNavItemState();
+}
+
+class _SideNavItemState extends State<_SideNavItem> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final Widget iconWidget = AppSvgIcon(
+      widget.selected ? widget.selectedIconPath : widget.iconPath,
+      size: 24,
+      color: widget.selected ? cs.primary : cs.onSurfaceVariant,
+    );
     return Tooltip(
-      message: tooltip ?? label,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: AppRadius.lgR,
-          onTap: onTap,
-          child: SizedBox(
-            width: 64,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.xs,
-                vertical: AppSpacing.sm,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(icon, size: AppIconSize.xl, color: cs.onSurfaceVariant),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.center,
-                    style: tt.labelMedium?.copyWith(color: cs.onSurfaceVariant),
-                  ),
-                ],
+      message: widget.tooltip ?? widget.label,
+      waitDuration: const Duration(milliseconds: 500),
+      child: Semantics(
+        selected: widget.selected,
+        button: true,
+        label: widget.label,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            borderRadius: AppRadius.mdR,
+            onTap: widget.onTap,
+            splashFactory: NoSplash.splashFactory,
+            hoverColor: Colors.transparent,
+            focusColor: cs.primary.withValues(alpha: 0.12),
+            child: MouseRegion(
+              onEnter: (_) => setState(() => _hovered = true),
+              onExit: (_) => setState(() => _hovered = false),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.xs,
+                  vertical: AppSpacing.xs,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedContainer(
+                      duration: adaptiveDuration(
+                        context,
+                        const Duration(milliseconds: 160),
+                      ),
+                      curve: Curves.easeOutCubic,
+                      width: 56,
+                      height: 34,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: widget.selected
+                            ? cs.primary.withValues(alpha: 0.14)
+                            : _hovered
+                            ? cs.onSurface.withValues(alpha: 0.06)
+                            : Colors.transparent,
+                        borderRadius: AppRadius.fullR,
+                      ),
+                      child: widget.showBadge
+                          ? _NoticeBadgeIcon(child: iconWidget)
+                          : iconWidget,
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      widget.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: tt.labelMedium?.copyWith(
+                        fontSize: 13,
+                        height: 1.2,
+                        fontWeight: widget.selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                        color: widget.selected
+                            ? cs.primary
+                            : _hovered
+                            ? cs.onSurface
+                            : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -713,12 +844,25 @@ class _FloatingBarShell extends StatelessWidget {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: cs.surfaceContainer.withValues(alpha: 0.97),
             borderRadius: AppRadius.fullR,
-            border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.5)),
-            boxShadow: AppShadows.lg(cs),
+            boxShadow: AppShadows.md(cs),
           ),
-          child: child,
+          child: ClipRRect(
+            borderRadius: AppRadius.fullR,
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainer.withValues(alpha: 0.82),
+                  borderRadius: AppRadius.fullR,
+                  border: Border.all(
+                    color: cs.outlineVariant.withValues(alpha: 0.9),
+                  ),
+                ),
+                child: child,
+              ),
+            ),
+          ),
         ),
       ),
     );

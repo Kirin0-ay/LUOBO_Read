@@ -55,13 +55,17 @@ class _ReaderImageFileService extends FileService {
       }
       // 远端模式失败时不再回退原图、也不把原图写入超分缓存；
       // 直接抛出错误交给 Kira 的图片重试逻辑重新请求，避免原图被永久缓存。
-      if (UserManager().readerUpscaleServerUrl.trim().isNotEmpty) {
+      if (UserManager().hasReaderUpscaleServerAddress) {
         throw HttpException('远端超分失败: $url');
       }
     }
 
     final request = await _httpClient.getUrl(Uri.parse(url)).timeout(timeout);
-    _defaultHeaders.forEach(request.headers.set);
+    final profile = SourceRegistry.instance.imageProfileForUrl(url);
+    final imageHeaders = profile != null
+        ? profile.imageHeadersFor(Uri.parse(url))
+        : _defaultHeaders;
+    imageHeaders.forEach(request.headers.set);
     headers?.forEach(request.headers.add);
     final response = await request.close().timeout(timeout);
 

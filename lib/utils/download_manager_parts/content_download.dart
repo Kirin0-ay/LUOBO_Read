@@ -112,6 +112,10 @@ extension DownloadManagerContentDownloadPart on DownloadManager {
     final request = await _httpClient
         .getUrl(uri)
         .timeout(DownloadManager._timeout);
+    final profile = SourceRegistry.instance.imageProfileForUrl(imageUrl);
+    if (profile != null) {
+      profile.imageHeadersFor(uri).forEach(request.headers.set);
+    }
     final response = await request.close().timeout(DownloadManager._timeout);
 
     if (response.statusCode != HttpStatus.ok) {
@@ -149,7 +153,9 @@ extension DownloadManagerContentDownloadPart on DownloadManager {
     );
     final data = upscaled ?? original;
     final extension = upscaled != null
-        ? (UpscaleService.mimeTypeOf(upscaled) == 'image/webp' ? '.webp' : '.png')
+        ? (UpscaleService.mimeTypeOf(upscaled) == 'image/webp'
+              ? '.webp'
+              : '.png')
         : _resolveImageExtension(uri, response);
     final file = File(
       DownloadManager._joinPath([

@@ -138,6 +138,8 @@ extension DownloadManagerComicStorePart on DownloadManager {
       comic: info.comic,
       coverPath: info.coverPath,
       updatedAt: DateTime.now(),
+      importRoot: info.importRoot,
+      sourceFolder: info.sourceFolder,
     );
     await _writeComicMetadata(pathWord, nextInfo);
   }
@@ -179,6 +181,19 @@ extension DownloadManagerComicStorePart on DownloadManager {
       final info = LocalComicInfo.fromJson(decoded);
       final storedCover = info.coverPath;
       if (storedCover == null || storedCover.isEmpty) return info;
+      if (ComicArchiveSource.isArchive(storedCover) ||
+          ComicFileSource.isLocalFile(storedCover)) {
+        final available = ComicArchiveSource.isArchive(storedCover)
+            ? ComicArchiveSource.existsSync(storedCover)
+            : ComicFileSource.existsSync(storedCover);
+        return LocalComicInfo(
+          comic: info.comic.copyWith(cover: available ? storedCover : ''),
+          coverPath: available ? storedCover : null,
+          updatedAt: info.updatedAt,
+          importRoot: info.importRoot,
+          sourceFolder: info.sourceFolder,
+        );
+      }
       final resolved = DownloadedFilePath.resolve(
         storedCover,
         rootPath: _rootDirectory!.path,
@@ -192,6 +207,8 @@ extension DownloadManagerComicStorePart on DownloadManager {
         comic: info.comic.copyWith(cover: cover ?? ''),
         coverPath: cover,
         updatedAt: info.updatedAt,
+        importRoot: info.importRoot,
+        sourceFolder: info.sourceFolder,
       );
     } catch (error, stack) {
       unawaited(

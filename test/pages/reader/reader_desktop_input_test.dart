@@ -194,6 +194,14 @@ Future<void> _settleImages(WidgetTester tester) async {
     );
   }
   await tester.pumpAndSettle();
+  for (var i = 0; i < 40; i++) {
+    if (find.byType(RawImage).evaluate().isNotEmpty) break;
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 25)),
+    );
+    await tester.pump();
+  }
+  await tester.pumpAndSettle();
 }
 
 Future<void> _openSettings(WidgetTester tester) async {
@@ -256,6 +264,8 @@ void main() {
   });
 
   setUp(() async {
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
     await ReadingHistory.flush();
     SharedPreferences.setMockInitialValues({});
     setupSecureCredentialStoreForTest();
@@ -265,6 +275,8 @@ void main() {
   });
 
   tearDown(() async {
+    PaintingBinding.instance.imageCache.clear();
+    PaintingBinding.instance.imageCache.clearLiveImages();
     await ReadingHistory.flush();
     BookmarkStore().debugReset();
     ApiClient.setTestInstance(originalApi);

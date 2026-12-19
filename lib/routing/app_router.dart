@@ -39,8 +39,12 @@ import '../pages/profile_page.dart';
 import '../pages/ranking_page.dart';
 import '../pages/reader_page.dart';
 import '../pages/recommend_page.dart';
+import '../pages/remote_library_page.dart';
 import '../pages/search_page.dart';
+import '../pages/source_manager_page.dart';
 import '../pages/stats_page.dart';
+import '../pages/upscale_manager_page.dart';
+import '../pages/user_guide_page.dart';
 import '../pages/webview_login_page.dart';
 import '../providers/epub_providers.dart';
 import '../repositories/epub_library.dart';
@@ -80,6 +84,7 @@ final class AppRoutes {
   static const localComicDetail = 'local_comic_detail';
   static const localNovels = 'local_novels';
   static const localNovelDetail = 'local_novel_detail';
+  static const remoteLibrary = 'remote_library';
   static const login = 'login';
   static const webviewLogin = 'webview_login';
   static const accountCenter = 'account_center';
@@ -93,13 +98,16 @@ final class AppRoutes {
   static const bookmarks = 'bookmarks';
   static const noticeCenter = 'notice_center';
   static const about = 'about';
+  static const upscaleManager = 'upscale_manager';
   static const disclaimer = 'disclaimer';
   static const appLog = 'app_log';
+  static const userGuide = 'user_guide';
   static const license = 'license';
   static const packageLicense = 'package_license';
   static const fontLicense = 'font_license';
   static const cacheManagement = 'cache_management';
   static const stats = 'stats';
+  static const sources = 'sources';
 }
 
 /// Extra data for [ComicDetailPage] route.
@@ -226,23 +234,12 @@ GoRouter createAppRouter() {
             preload: true,
             routes: [
               GoRoute(
-                path: '/search',
-                name: AppRoutes.search,
-                builder: (_, _) => const SearchPage(),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            preload: true,
-            routes: [
-              GoRoute(
                 path: '/bookshelf',
                 name: AppRoutes.bookshelf,
                 builder: (_, state) => BookshelfPage(
                   initialTab: switch (state.uri.queryParameters['type']) {
-                    'novel' => BookshelfTab.novel,
                     'local' => BookshelfTab.local,
-                    _ => BookshelfTab.comic,
+                    _ => BookshelfTab.favorite,
                   },
                 ),
               ),
@@ -268,7 +265,25 @@ GoRouter createAppRouter() {
               ),
             ],
           ),
+          StatefulShellBranch(
+            preload: true,
+            routes: [
+              GoRoute(
+                path: '/browse-tab',
+                name: 'browse_tab',
+                builder: (_, _) => BrowseHistoryPage(
+                  loginPageBuilder: (_) => const LoginPage(),
+                  embeddedInShell: true,
+                ),
+              ),
+            ],
+          ),
         ],
+      ),
+      GoRoute(
+        path: '/search',
+        name: AppRoutes.search,
+        builder: (_, _) => const SearchPage(),
       ),
       // https 分享落地页链接(App Link):https://{KiraLinks.webHost}/c/?w={pathWord}
       // 系统把它交给 GoRouter 时 path 为 /c,这里重定向到真实的漫画详情路由。
@@ -443,6 +458,7 @@ GoRouter createAppRouter() {
             authorName: extra?.authorName,
             themePathWord: extra?.themePathWord,
             themeName: extra?.themeName,
+            initialOrdering: state.uri.queryParameters['ordering'],
           );
         },
       ),
@@ -473,6 +489,11 @@ GoRouter createAppRouter() {
         path: '/local-comics',
         name: AppRoutes.localComics,
         builder: (_, _) => const LocalComicsPage(),
+      ),
+      GoRoute(
+        path: '/remote-library',
+        name: AppRoutes.remoteLibrary,
+        builder: (_, _) => const RemoteLibraryPage(),
       ),
       GoRoute(
         path: '/local-comic-detail/:pathWord',
@@ -566,9 +587,26 @@ GoRouter createAppRouter() {
         builder: (_, _) => const NoticeCenterPage(),
       ),
       GoRoute(
+        path: '/sources',
+        name: AppRoutes.sources,
+        builder: (_, _) => const SourceManagerPage(),
+      ),
+      GoRoute(
         path: '/about',
         name: AppRoutes.about,
         builder: (_, _) => const AboutPage(),
+      ),
+      GoRoute(
+        path: '/upscale-manager',
+        name: AppRoutes.upscaleManager,
+        builder: (_, _) => const UpscaleManagerPage(),
+      ),
+      GoRoute(
+        path: '/user-guide',
+        name: AppRoutes.userGuide,
+        builder: (_, state) => UserGuidePage(
+          fromAbout: state.uri.queryParameters['from'] == 'about',
+        ),
       ),
       GoRoute(
         path: '/disclaimer',

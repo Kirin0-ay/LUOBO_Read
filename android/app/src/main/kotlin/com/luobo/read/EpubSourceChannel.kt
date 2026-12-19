@@ -30,6 +30,7 @@ internal class EpubSourceChannel(private val activity: Activity, messenger: Bina
         private const val READ = Intent.FLAG_GRANT_READ_URI_PERMISSION
         private const val WRITE = Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         private const val MAX_BYTES = 128L * 1024 * 1024
+        private const val MAX_COMIC_ZIP_BYTES = 1024L * 1024 * 1024
         private const val TAG = "KiraEpubSource"
         private const val MAX_INCOMING = 8
 
@@ -90,6 +91,7 @@ internal class EpubSourceChannel(private val activity: Activity, messenger: Bina
                     result.success(null)
                 }
                 "stageSelection", "linkSelection" -> accessSelection(call, result)
+                "copySelection" -> copySelection(call, result)
                 "incomingCount" -> result.success(incoming.size)
                 "stageIncoming" -> stageIncoming(call, result)
                 "stage", "verify", "delete", "release" -> runIo(call.method, result) {
@@ -167,6 +169,37 @@ internal class EpubSourceChannel(private val activity: Activity, messenger: Bina
             }
         }, "epub-pick").start()
         return true
+    }
+
+    private fun copySelection(call: MethodCall, result: MethodChannel.Result) {
+        val ticket = call.argument<String>("ticket")
+        val path = call.argument<String>("path")
+        val limit = (call.argument<Number>("limit")?.toLong() ?: 0)
+            .coerceAtMost(MAX_COMIC_ZIP_BYTES)
+        if (ticket == null || path == null || limit <= 0) {
+            result.error("source_unavailable", null, null)
+            return
+        }
+        val document = selection.remove(ticket)
+        if (document == null) {
+            result.error("source_unavailable", null, null)
+            return
+        }
+        runIo(call.method, result) {
+            requireTransientRead(document.uri)
+            val target = File(path).canonicalFile
+            val cache = activity.cacheDir.canonicalFile
+            if (!target.path.startsWith(cache.path + File.separator)) {
+                throw IOException("Invalid copy target")
+            }
+            target.parentFile?.mkdirs()
+            target.outputStream().buffered().use { output ->
+                stream(document.uri, limit, "source_too_large") { bytes, count ->
+                    output.write(bytes, 0, count)
+                }
+            }
+            null
+        }
     }
 
     private fun requireTransientRead(uri: Uri) {

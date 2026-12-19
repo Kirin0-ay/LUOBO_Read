@@ -122,3 +122,29 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# Bundle LUOBO 超分管理器 support files next to the executable so the
+# in-app manager can start the Python upscale server and manage the runtime.
+set(LUOBO_PROJECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/..")
+if(EXISTS "${LUOBO_PROJECT_ROOT}/tools")
+  install(DIRECTORY "${LUOBO_PROJECT_ROOT}/tools/"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}/tools"
+    COMPONENT Runtime
+    PATTERN "__pycache__" EXCLUDE)
+endif()
+if(EXISTS "${LUOBO_PROJECT_ROOT}/server")
+  install(DIRECTORY "${LUOBO_PROJECT_ROOT}/server/"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}/server"
+    COMPONENT Runtime
+    PATTERN "__pycache__" EXCLUDE)
+endif()
+if(EXISTS "${LUOBO_PROJECT_ROOT}/inference")
+  install(DIRECTORY "${LUOBO_PROJECT_ROOT}/inference/"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}/inference"
+    COMPONENT Runtime)
+endif()
+if(EXISTS "${LUOBO_PROJECT_ROOT}/models")
+  install(DIRECTORY "${LUOBO_PROJECT_ROOT}/models/"
+    DESTINATION "${CMAKE_INSTALL_PREFIX}/models"
+    COMPONENT Runtime)
+endif()

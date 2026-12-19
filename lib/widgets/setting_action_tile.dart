@@ -1,12 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 
-/// A compact, tappable「图标 + 文字」动作项,用于并排的动作行
-/// (关于页的「官网 / 反馈 / 日志」、设置页的「导出 / 导入」)。
-///
-/// 只负责内容与点击,不含背景与圆角 —— 与 [ListTile] 一样由
-/// [SettingTileGroup] 包裹并裁剪水波纹,因此必须放在该组内使用。
+/// A compact, tappable「图标 + 文字」动作项。
 class SettingActionTile extends StatelessWidget {
   const SettingActionTile({
     super.key,
@@ -15,16 +12,14 @@ class SettingActionTile extends StatelessWidget {
     required this.onTap,
   });
 
-  /// 前导图形 —— 通常是 [Icon],也可以是任意组件(如 SVG 品牌图标)。
   final Widget icon;
   final String label;
-
-  /// 点击回调;传 null 表示禁用(不响应点击)。
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final tt = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -35,7 +30,19 @@ class SettingActionTile extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            icon,
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: cs.primary.withValues(alpha: 0.10),
+                borderRadius: AppRadius.mdR,
+              ),
+              child: IconTheme.merge(
+                data: IconThemeData(size: 18, color: cs.primary),
+                child: icon,
+              ),
+            ),
             const SizedBox(width: AppSpacing.sm),
             Flexible(
               child: Text(

@@ -55,6 +55,9 @@ class Win32Window {
   // If true, closing this window will quit the application.
   void SetQuitOnClose(bool quit_on_close);
 
+  // 同步设置窗口标题栏颜色（隐藏标题文字，仅保留右侧窗口按钮）。
+  void SetTitleBarColor(COLORREF color, bool dark);
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 

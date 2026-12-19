@@ -27,6 +27,21 @@ extension _ReaderChapterData on _ReaderPageState {
   /// 索引口径会从「页」变成「跨页」或反之，必须整段重建，不能只重定位。
   void _onUserSettingsChanged() {
     if (!mounted) return;
+    if (_user.readerUpscaleEnabled || _phoneLocalPrefetch) {
+      _scheduleLocalUpscalePrefetch();
+    } else {
+      _cancelLocalPrefetchSession();
+    }
+    final autoCrop = _user.readerAutoCropMargins;
+    if (_lastAppliedAutoCropMargins != autoCrop) {
+      _lastAppliedAutoCropMargins = autoCrop;
+      _imageNaturalSizes.clear();
+      _wideImageSources.clear();
+      _spreadSizeFailures.clear();
+      _spreadSizePending.clear();
+      _doublePageLayoutCache = null;
+      _doublePageLayoutKey = null;
+    }
     final doublePage = _isDoublePageMode;
     final doublePageChanged = _lastAppliedDoublePageMode != doublePage;
     _lastAppliedDoublePageMode = doublePage;
@@ -89,6 +104,7 @@ extension _ReaderChapterData on _ReaderPageState {
   }) async {
     if (forceRefresh && _refreshingChapter) return;
     final previousPage = _currentPage;
+    _restartLocalPrefetchSession();
     _setState(() {
       if (forceRefresh) {
         _refreshingChapter = true;
@@ -135,6 +151,7 @@ extension _ReaderChapterData on _ReaderPageState {
         _imageRetryTokens.clear();
         _imageNaturalSizes.clear();
         _wideImageSources.clear();
+        _wideSplitHalfState.clear();
         _spreadSizePending.clear();
         _spreadSizeFailures.clear();
         _spreadReanchorPending = false;
@@ -185,7 +202,11 @@ extension _ReaderChapterData on _ReaderPageState {
         });
       }
       _autoAdvancingChapter = false;
-      if (saveHistory) _saveReadingHistory();
+      if (saveHistory) {
+        _saveReadingHistory();
+      } else {
+        _scheduleLocalUpscalePrefetch();
+      }
       unawaited(_preloadComments());
       // 提前读取漫画名/标签，让图片加载统计埋点能尽早拿到完整 meta。
       unawaited(_comicMetaFromCache());
@@ -393,6 +414,8 @@ extension _ReaderChapterData on _ReaderPageState {
     if (group == null || group.trim().isEmpty) {
       group = _cachedSelectedGroup ?? ReadingHistory.defaultGroup;
     }
+    final chapterDetail = _detail;
+    final chapterName = chapterDetail?.name ?? widget.chapterName;
     ReadingHistory.save(
       pathWord: widget.pathWord,
       group: group,
@@ -401,11 +424,27 @@ extension _ReaderChapterData on _ReaderPageState {
           : _cachedComicName?.trim() ?? '',
       cover: _cachedComicCover?.trim() ?? '',
       chapterUuid: _currentUuid,
-      chapterName: _detail?.name ?? widget.chapterName,
+      chapterName: chapterName,
       chapterListPage: widget.chapterListPage,
       page: _currentPage,
       totalPage: _detail?.contents.length ?? 0,
     );
+    int? chapterNumber;
+    final match = RegExp(r'第\s*(\d+)\s*[话話章回]').firstMatch(chapterName);
+    if (match != null) chapterNumber = int.tryParse(match.group(1)!);
+    if (chapterNumber == null && chapterDetail != null) {
+      chapterNumber = chapterDetail.ordered > 0
+          ? chapterDetail.ordered
+          : chapterDetail.index + 1;
+    }
+    unawaited(
+      ComicFavoriteStore().updateReadingProgress(
+        pathWord: widget.pathWord,
+        chapterName: chapterName,
+        chapterNumber: chapterNumber,
+      ),
+    );
+    _scheduleLocalUpscalePrefetch();
   }
 
   /// 登记某章图片 URL → 归属，供图片加载统计埋点反查。

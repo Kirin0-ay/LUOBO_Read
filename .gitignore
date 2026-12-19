@@ -105,3 +105,14 @@ android/key.properties
 
 # Flutter Windows ephemeral artifacts
 windows/flutter/ephemeral/
+
+# LUOBO 超分专用 2x 模型副本（不随源码提交）
+/models/
+
+# Release artifacts and large runtime directories
+/dist/
+/inference/
+
+# Local working artifacts / screenshots (keep on disk, not in git)
+/screenshots/
+LUOBO_Read_*_source_*.zip

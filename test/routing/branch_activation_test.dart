@@ -36,8 +36,8 @@ class _RecorderPageState extends State<_RecorderPage> with BranchDeferredInit {
       Scaffold(body: Center(child: Text(widget.marker)));
 }
 
-/// 分支布局与 `_navKeyToBranchIndex` 对齐（comic 0 / search 1 / bookshelf 2 /
-/// profile 3 / novel 4），全部 preload，与 app_router 的挂载策略一致。
+/// 分支布局与 `_navKeyToBranchIndex` 对齐（comic 0 / bookshelf 1 /
+/// profile 2 / novel 3），全部 preload，与 app_router 的挂载策略一致。
 GoRouter _buildRouter(List<String> loads) {
   GoRoute branch(String path, String marker) =>
       GoRoute(path: path, builder: (_, _) => _RecorderPage(marker, loads));
@@ -53,10 +53,6 @@ GoRouter _buildRouter(List<String> loads) {
           StatefulShellBranch(
             preload: true,
             routes: [branch('/', 'page-comic')],
-          ),
-          StatefulShellBranch(
-            preload: true,
-            routes: [branch('/search', 'page-search')],
           ),
           StatefulShellBranch(
             preload: true,
@@ -85,11 +81,11 @@ Widget _buildApp(GoRouter router) {
   );
 }
 
-/// 默认视口（800x600）走左侧 NavigationRail，按目的地标签切换，
+/// 默认视口（800x600）走左侧自定义导航栏，按目的地标签切换，
 /// 不依赖图标样式或选中态。
 Future<void> _tapDestination(WidgetTester tester, String label) async {
   final destination = find.descendant(
-    of: find.byType(NavigationRail),
+    of: find.byKey(const ValueKey('main-side-nav')),
     matching: find.text(label),
   );
   expect(destination, findsOneWidget);
@@ -161,7 +157,7 @@ void main() {
     await tester.pumpWidget(_buildApp(_buildRouter(loads)));
     await _pumpSettled(tester);
 
-    // 默认可见序 [comic, novel, search, bookshelf, profile]：向左滑 = 下一页。
+    // 默认可见序 [comic, novel, bookshelf, profile]：向左滑 = 下一页。
     await tester.timedDrag(
       find.text('page-comic'),
       const Offset(-400, 0),

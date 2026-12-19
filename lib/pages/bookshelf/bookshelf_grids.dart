@@ -23,7 +23,7 @@ extension _BookshelfGrids on _BookshelfPageState {
           const SizedBox(height: AppSpacing.lg),
           FilledButton.tonalIcon(
             onPressed: _load,
-            icon: const Icon(Icons.refresh),
+            icon: const AppSvgIcon(AppIcons.refresh, size: 18),
             label: Text(l10n.refreshButton),
           ),
         ],
@@ -81,6 +81,17 @@ extension _BookshelfGrids on _BookshelfPageState {
             pathWord: item.comic.pathWord,
             index: i,
           );
+          final totalChapters =
+              item.comic.groups?.values.fold<int>(
+                0,
+                (sum, group) => sum + group.count,
+              ) ??
+              0;
+          final readChapters = _readChapters[item.comic.pathWord]?.length ?? 0;
+          final progress = totalChapters > 0
+              ? (readChapters / totalChapters).clamp(0.0, 1.0)
+              : null;
+          final cs = Theme.of(context).colorScheme;
           return Stack(
             children: [
               ComicCard(
@@ -92,6 +103,25 @@ extension _BookshelfGrids on _BookshelfPageState {
                 const UpdateBadge()
               else if (state == BookshelfReadState.unread)
                 const UnreadBadge(),
+              if (progress != null)
+                Positioned(
+                  left: 8,
+                  right: 8,
+                  bottom: 40,
+                  child: IgnorePointer(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 3,
+                        backgroundColor: cs.outlineVariant.withValues(
+                          alpha: 0.4,
+                        ),
+                        color: cs.primary,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           );
         }, childCount: totalCount),

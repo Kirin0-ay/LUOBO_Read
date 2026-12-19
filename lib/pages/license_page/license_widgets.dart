@@ -29,7 +29,7 @@ String _licenseErrorMessage(Object error, AppLocalizations l10n) {
   return message.isEmpty ? l10n.loadingFailed : message;
 }
 
-/// 顶部 Kira 许可卡：折叠后仍保留正文状态，减少动画开启时直接跳变。
+/// 顶部 LUOBO Read 许可卡：折叠后仍保留正文状态，减少动画开启时直接跳变。
 class _ProjectLicenseCard extends StatefulWidget {
   const _ProjectLicenseCard({
     super.key,
@@ -70,7 +70,7 @@ class _ProjectLicenseCardState extends State<_ProjectLicenseCard> {
                 color: cs.primary,
                 size: AppIconSize.xl,
               ),
-              title: const Text('Kira'),
+              title: const Text('LUOBO Read'),
               subtitle: Text(l10n.licenseMitSummary),
               trailing: AnimatedRotation(
                 turns: widget.expanded ? 0.5 : 0,

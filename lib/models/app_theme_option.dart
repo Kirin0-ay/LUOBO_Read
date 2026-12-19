@@ -34,10 +34,11 @@ const customThemeOptionId = 'custom';
 const defaultCustomThemeColor = Color(0xFF166FF3);
 
 /// 首次启动（无已保存偏好）默认使用翡翠绿 + 彩虹方案。
-const defaultThemeOptionId = 'emerald';
-const defaultThemeVariant = DynamicSchemeVariant.rainbow;
+const defaultThemeOptionId = 'radish';
+const defaultThemeVariant = DynamicSchemeVariant.tonalSpot;
 
 const appThemeOptions = <AppThemeOption>[
+  AppThemeOption(id: 'radish', label: 'Radish', seedColor: Color(0xFFFF6B8B)),
   AppThemeOption(
     id: 'blue_grey',
     label: 'Blue Grey',
@@ -107,6 +108,7 @@ const appThemeVariantOptions = <AppThemeVariantOption>[
 
 extension AppThemeOptionL10n on AppThemeOption {
   String localizedLabel(AppLocalizations l10n) => switch (id) {
+    'radish' => l10n.themeColorRadish,
     'blue_grey' => l10n.themeColorBlueGrey,
     'teal' => l10n.themeColorTeal,
     'indigo' => l10n.themeColorIndigo,

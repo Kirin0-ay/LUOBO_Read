@@ -3,23 +3,57 @@ import '../models/api_ordering.dart';
 import '../models/cached_repository.dart';
 import '../models/comic.dart' hide Theme;
 
-/// Wraps the manga home data and its ranking preview for cache storage.
+/// Wraps the manga home data with popularity ranking and recent updates.
 class MangaHomeData {
   final MangaHome home;
-  final List<Comic> ranking;
+  final List<Comic> popularRanking;
+  final List<Comic> recentUpdates;
+  final int? popularTotal;
+  final int? recentTotal;
 
-  const MangaHomeData({required this.home, required this.ranking});
+  const MangaHomeData({
+    required this.home,
+    this.popularRanking = const [],
+    List<Comic>? recentUpdates,
+    List<Comic>? ranking,
+    this.popularTotal,
+    this.recentTotal,
+  }) : recentUpdates = recentUpdates ?? ranking ?? const [];
 
-  factory MangaHomeData.fromJson(Map<String, dynamic> json) => MangaHomeData(
-    home: MangaHome.fromJson(Map<String, dynamic>.from(json['home'])),
-    ranking:
-        (json['ranking'] as List?)?.map((j) => Comic.fromJson(j)).toList() ??
-        [],
-  );
+  /// 兼容旧缓存/调用方的字段名：原来的 ranking 实际为按更新时间排序的列表。
+  List<Comic> get ranking => recentUpdates;
+
+  factory MangaHomeData.fromJson(Map<String, dynamic> json) {
+    final popular = _parseComics(json['popularRanking']);
+    final recent = _parseComics(json['recentUpdates'] ?? json['ranking']);
+    return MangaHomeData(
+      home: MangaHome.fromJson(Map<String, dynamic>.from(json['home'])),
+      popularRanking: popular,
+      recentUpdates: recent,
+      popularTotal: _parseTotal(json['popularTotal'], popular.length),
+      recentTotal: _parseTotal(json['recentTotal'], recent.length),
+    );
+  }
+
+  static int _parseTotal(dynamic raw, int fallback) {
+    if (raw is int) return raw;
+    return int.tryParse(raw?.toString() ?? '') ?? fallback;
+  }
+
+  static List<Comic> _parseComics(dynamic raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((entry) => Comic.fromJson(Map<String, dynamic>.from(entry)))
+        .toList();
+  }
 
   Map<String, dynamic> toJson() => {
     'home': home.toJson(),
-    'ranking': ranking.map((c) => c.toJson()).toList(),
+    'popularRanking': popularRanking.map((c) => c.toJson()).toList(),
+    'recentUpdates': recentUpdates.map((c) => c.toJson()).toList(),
+    'popularTotal': popularTotal ?? popularRanking.length,
+    'recentTotal': recentTotal ?? recentUpdates.length,
   };
 }
 
@@ -42,7 +76,7 @@ class MangaHomeRepository
     extends DualCachedRepository<MangaHomeData, CopyMangaHomeData> {
   MangaHomeRepository()
     : super(
-        cacheKeyA: 'manga_home_v1',
+        cacheKeyA: 'manga_home_hot_v2',
         cacheKeyB: 'manga_home_copy_v1',
         ttlA: const Duration(hours: 1),
         ttlB: const Duration(hours: 1),
@@ -57,14 +91,38 @@ class MangaHomeRepository
   @override
   Future<MangaHomeData> fetchAFromApi() async {
     final homeFuture = _api.manga.getMangaHome();
-    final rankingFuture = _api.manga.getComicList(
+    final popularFuture = _api.manga.getComicList(limit: 32);
+    final recentFuture = _api.manga.getComicList(
       ordering: ApiOrdering.datetimeUpdated,
-      limit: 6,
+      limit: 32,
     );
     final home = await homeFuture;
-    final ranking = await rankingFuture;
-    return MangaHomeData(home: home, ranking: ranking.list);
+    final popular = await popularFuture;
+    final recent = await recentFuture;
+    return MangaHomeData(
+      home: home,
+      popularRanking: popular.list,
+      recentUpdates: recent.list,
+      popularTotal: popular.total,
+      recentTotal: recent.total,
+    );
   }
+
+  /// 首页热度排行分页加载。
+  Future<({List<Comic> list, int total})> loadPopularPage({
+    required int offset,
+    int limit = 12,
+  }) => _api.manga.getComicList(limit: limit, offset: offset);
+
+  /// 首页最近更新分页加载。
+  Future<({List<Comic> list, int total})> loadRecentPage({
+    required int offset,
+    int limit = 12,
+  }) => _api.manga.getComicList(
+    ordering: ApiOrdering.datetimeUpdated,
+    limit: limit,
+    offset: offset,
+  );
 
   @override
   Future<CopyMangaHomeData?> loadBFromCache() async {

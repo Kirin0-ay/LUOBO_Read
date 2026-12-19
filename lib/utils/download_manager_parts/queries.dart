@@ -11,7 +11,10 @@ extension DownloadManagerQueriesPart on DownloadManager {
       _manifest[pathWord]?.keys.toSet() ?? const <String>{};
 
   /// 本机已保存的作品数，不为书架计数读取各作品的元数据文件。
-  int get localComicCount => _manifest.length;
+  /// 电脑书库同步来的目录缓存不算本机漫画。
+  int get localComicCount => _manifest.keys
+      .where((pathWord) => !RemoteComicSource.isRemotePathWord(pathWord))
+      .length;
 
   List<LocalComicEntry> localComics() {
     final items = _manifest.entries
@@ -272,6 +275,11 @@ extension DownloadManagerQueriesPart on DownloadManager {
 
       final paths = jsonList(decoded, 'contents').map((value) {
         final stored = value?.toString() ?? '';
+        if (ComicArchiveSource.isArchive(stored) ||
+            ComicFileSource.isLocalFile(stored) ||
+            RemoteComicSource.isRemote(stored)) {
+          return stored;
+        }
         return DownloadedFilePath.resolve(
               stored,
               rootPath: _rootDirectory!.path,
@@ -292,6 +300,11 @@ extension DownloadManagerQueriesPart on DownloadManager {
       for (var i = 0; i < detail.contents.length; i++) {
         if (failed.contains(i)) continue;
         final p = detail.contents[i];
+        if (ComicArchiveSource.isArchive(p) ||
+            ComicFileSource.isLocalFile(p) ||
+            RemoteComicSource.isRemote(p)) {
+          continue;
+        }
         if (p.isEmpty || !await File(p).exists()) {
           await _removeDownloadedChapter(
             pathWord,

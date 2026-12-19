@@ -75,7 +75,7 @@ void main() {
 
   testSharedSetting(
     key: 'theme_mode',
-    initial: ThemeMode.system,
+    initial: ThemeMode.light,
     changed: ThemeMode.dark,
     readFacade: () => user.themeMode,
     readStore: () => user.theme.themeMode,

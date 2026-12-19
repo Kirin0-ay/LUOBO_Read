@@ -24,6 +24,7 @@ import 'package:luobo_read/utils/download_manager.dart';
 import 'package:luobo_read/utils/local_bookshelf_state.dart';
 import 'package:luobo_read/utils/novel_download_manager.dart';
 import 'package:luobo_read/utils/novel_download_store.dart';
+import 'package:luobo_read/utils/reading_history.dart';
 import 'package:luobo_read/widgets/local_content_list_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -218,6 +219,21 @@ Future<GoRouter> _pump(
                 ),
               ),
       ),
+      GoRoute(
+        name: AppRoutes.reader,
+        path: '/reader/:pathWord/:chapterUuid',
+        builder: (_, state) {
+          final extra = state.extra is ReaderExtra
+              ? state.extra as ReaderExtra
+              : null;
+          return Scaffold(
+            body: Text(
+              'reader:${state.pathParameters['pathWord']}:'
+              '${state.pathParameters['chapterUuid']}:${extra?.initialPage}',
+            ),
+          );
+        },
+      ),
       for (final (name, path) in [
         (AppRoutes.localComicDetail, '/local-comic/:pathWord'),
         (AppRoutes.localNovelDetail, '/local-novel/:pathWord'),
@@ -395,6 +411,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('上次阅读位置按钮跳转到上次阅读的漫画与页数', (tester) async {
+    final fixture = _Fixture(root);
+    await fixture.seed(tester);
+    await tester.runAsync(() async {
+      await ReadingHistory.save(
+        pathWord: 'comic',
+        comicName: '同名作品',
+        chapterUuid: 'two',
+        chapterName: '第2话',
+        page: 7,
+        totalPage: 20,
+      );
+      await ReadingHistory.flush();
+    });
+    await _pump(tester, fixture);
+    await tester.pumpAndSettle();
+    final lastReadButton = find.ancestor(
+      of: find.text('同名作品'),
+      matching: find.byType(FloatingActionButton),
+    );
+    expect(lastReadButton, findsOneWidget);
+    expect(find.byTooltip('同名作品 · 第2话 · 第 7 页'), findsOneWidget);
+    await tester.tap(lastReadButton);
+    await tester.pumpAndSettle();
+    expect(find.text('reader:comic:two:7'), findsOneWidget);
+  });
+
   testWidgets('各区块折叠互不影响，重建页面仍恢复本机状态', (tester) async {
     final fixture = _Fixture(root);
     await fixture.seed(tester);
@@ -412,8 +455,12 @@ void main() {
     expect(_book(LocalComicsPage), findsOneWidget);
     expect(_source(LocalNovelsPage), findsNothing);
     expect(_source(EpubLibraryPage), findsNothing);
-    final fab = find.widgetWithText(FloatingActionButton, '导入 EPUB');
+    final fab = find.widgetWithText(FloatingActionButton, '导入');
     await tester.tap(fab);
+    await tester.pumpAndSettle();
+    expect(find.text('导入 EPUB/漫画'), findsOneWidget);
+    expect(find.text('导入漫画文件夹'), findsOneWidget);
+    await tester.tap(find.text('导入 EPUB/漫画'));
     await tester.pumpAndSettle();
     expect(find.text('导入方式'), findsOneWidget);
     await tester.binding.handlePopRoute();

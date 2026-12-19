@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luobo_read/api/api_client.dart';
 import 'package:luobo_read/api/manga/manga_api.dart';
+import 'package:luobo_read/models/api_ordering.dart';
 import 'package:luobo_read/models/comic.dart' hide Theme;
 import 'package:luobo_read/repositories/manga_home_repository.dart';
 import 'package:luobo_read/utils/app_storage.dart';
@@ -12,12 +13,37 @@ class _FakeMangaApi extends Fake implements MangaApi {
   CopyMangaHome home = const CopyMangaHome();
   Object? error;
   int calls = 0;
+  final comicListCalls = <({String ordering, int limit})>[];
 
   @override
   Future<CopyMangaHome> getCopyMangaHome() async {
     calls++;
     if (error != null) throw error!;
     return home;
+  }
+
+  @override
+  Future<MangaHome> getMangaHome() async => const MangaHome();
+
+  @override
+  Future<({List<Comic> list, int total})> getComicList({
+    String ordering = ApiOrdering.popular,
+    int limit = 21,
+    int offset = 0,
+    String? theme,
+    String? author,
+  }) async {
+    comicListCalls.add((ordering: ordering, limit: limit));
+    return (
+      list: <Comic>[
+        Comic(
+          name: ordering == ApiOrdering.popular ? '热度作品' : '更新作品',
+          pathWord: ordering,
+          cover: '',
+        ),
+      ],
+      total: 1,
+    );
   }
 }
 
@@ -104,5 +130,18 @@ void main() {
       (await repository.loadBFromCache())!.home.recComics.single.name,
       '缓存作品',
     );
+  });
+
+  test('首页同时拉取热度排行与最近更新', () async {
+    final data = await repository.loadA();
+
+    expect(data.popularRanking.single.name, '热度作品');
+    expect(data.recentUpdates.single.name, '更新作品');
+    expect(manga.comicListCalls, hasLength(2));
+    expect(manga.comicListCalls.map((c) => c.ordering).toSet(), <String>{
+      ApiOrdering.popular,
+      ApiOrdering.datetimeUpdated,
+    });
+    expect(manga.comicListCalls.every((c) => c.limit == 32), isTrue);
   });
 }

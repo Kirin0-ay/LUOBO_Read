@@ -63,6 +63,7 @@ extension _CacheEntryFormat on _CacheManagementPageState {
       'download_',
       'local_bookshelf_',
       'backup_',
+      'custom_source_',
     ];
     return settingPrefixes.any(key.startsWith);
   }

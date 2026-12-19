@@ -48,7 +48,7 @@ void main() {
   setUp(setupSecureCredentialStoreForTest);
   tearDown(teardownSecureCredentialStoreForTest);
 
-  for (final source in ['hot', 'copy']) {
+  for (final source in ['copy']) {
     testWidgets('$source 首页轮播保留布局、标题与点击跳转，图片单独微缩放', (tester) async {
       SharedPreferences.setMockInitialValues({
         'manga_home_source': source,
@@ -165,4 +165,27 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('hot 首页不再显示顶部轮播栏', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'manga_home_source': 'hot',
+      'banner_visible': true,
+    });
+    await UserManager().init();
+    tester.view.physicalSize = const Size(1200, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          mangaHomeRepositoryProvider.overrideWithValue(_Repository()),
+        ],
+        child: wrapWithApp(const HomePage(), wrapInScaffold: false),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CrossfadeCarousel), findsNothing);
+    expect(find.text('轮播作品0'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

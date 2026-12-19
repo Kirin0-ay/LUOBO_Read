@@ -1,5 +1,31 @@
 part of '../reader_page.dart';
 
+class _ReaderSvgIcon extends StatelessWidget {
+  const _ReaderSvgIcon(this.assetPath, this.iconData, {required this.color});
+
+  final String assetPath;
+  final IconData iconData;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        AppSvgIcon(assetPath, size: 24, color: color),
+        IgnorePointer(
+          child: ExcludeSemantics(
+            child: Opacity(
+              opacity: 0,
+              child: Icon(iconData, size: 24, color: color),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 /// Sliding top bar with back button and chapter title.
 class _ReaderTopBar extends StatelessWidget {
   final bool showToolbar;
@@ -26,6 +52,7 @@ class _ReaderTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Positioned(
       top: 0,
       left: 0,
@@ -39,78 +66,107 @@ class _ReaderTopBar extends StatelessWidget {
           ),
           curve: adaptiveCurve(context, Curves.easeOutCubic),
           offset: Offset(0, showToolbar ? 0 : -slideOffset),
-          child: Container(
-            color: ReaderChrome.surface,
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        Icons.arrow_back,
-                        color: ReaderChrome.onSurface,
-                      ),
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      onPressed: onBack,
-                    ),
-                    Expanded(
-                      child: Text(
-                        chapterName,
-                        style: const TextStyle(
-                          color: ReaderChrome.onSurface,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: ColoredBox(
+                color: ReaderChrome.surface.withValues(alpha: 0.88),
+                child: DecoratedBox(
+                  position: DecorationPosition.foreground,
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: ReaderChrome.onSurface.withValues(alpha: 0.08),
+                        width: 0.5,
                       ),
                     ),
-                    if (onEditTapRegions != null)
-                      IconButton(
-                        icon: const Icon(
-                          Icons.touch_app_outlined,
-                          color: ReaderChrome.onSurface,
-                        ),
-                        tooltip: AppLocalizations.of(
-                          context,
-                        )!.readerTapRegionsTitle,
-                        onPressed: onEditTapRegions,
+                  ),
+                  child: SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 4,
                       ),
-                    if (onRefresh != null)
-                      IconButton(
-                        icon: isRefreshing
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: ReaderChrome.onSurface,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.refresh,
+                      child: Row(
+                        children: [
+                          IconButton(
+                            icon: const _ReaderSvgIcon(
+                              AppIcons.back,
+                              Icons.arrow_back,
+                              color: ReaderChrome.onSurface,
+                            ),
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).backButtonTooltip,
+                            onPressed: onBack,
+                          ),
+                          Expanded(
+                            child: Text(
+                              chapterName,
+                              style: const TextStyle(
+                                color: ReaderChrome.onSurface,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w500,
+                              ),
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (onEditTapRegions != null)
+                            IconButton(
+                              icon: const _ReaderSvgIcon(
+                                AppIcons.tapZone,
+                                Icons.touch_app_outlined,
                                 color: ReaderChrome.onSurface,
                               ),
-                        tooltip: AppLocalizations.of(context)!.readerRefresh,
-                        onPressed: isRefreshing ? null : onRefresh,
+                              tooltip: AppLocalizations.of(
+                                context,
+                              )!.readerTapRegionsTitle,
+                              onPressed: onEditTapRegions,
+                            ),
+                          if (onRefresh != null)
+                            IconButton(
+                              icon: isRefreshing
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: ReaderChrome.onSurface,
+                                      ),
+                                    )
+                                  : const _ReaderSvgIcon(
+                                      AppIcons.refresh,
+                                      Icons.refresh,
+                                      color: ReaderChrome.onSurface,
+                                    ),
+                              tooltip: AppLocalizations.of(
+                                context,
+                              )!.readerRefresh,
+                              onPressed: isRefreshing ? null : onRefresh,
+                            ),
+                          if (onToggleBookmark != null)
+                            IconButton(
+                              icon: _ReaderSvgIcon(
+                                isBookmarked
+                                    ? AppIcons.bookmarkFilled
+                                    : AppIcons.bookmarkOutline,
+                                isBookmarked
+                                    ? Icons.bookmark
+                                    : Icons.bookmark_border,
+                                color: isBookmarked
+                                    ? cs.primary
+                                    : ReaderChrome.onSurface,
+                              ),
+                              tooltip: isBookmarked
+                                  ? AppLocalizations.of(context)!.bookmarkRemove
+                                  : AppLocalizations.of(context)!.bookmarkAdd,
+                              onPressed: onToggleBookmark,
+                            ),
+                        ],
                       ),
-                    if (onToggleBookmark != null)
-                      IconButton(
-                        icon: Icon(
-                          isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-                          color: isBookmarked
-                              ? Colors.amberAccent
-                              : ReaderChrome.onSurface,
-                        ),
-                        tooltip: isBookmarked
-                            ? AppLocalizations.of(context)!.bookmarkRemove
-                            : AppLocalizations.of(context)!.bookmarkAdd,
-                        onPressed: onToggleBookmark,
-                      ),
-                  ],
+                    ),
+                  ),
                 ),
               ),
             ),

@@ -12,8 +12,11 @@ import '../models/chapter.dart';
 import '../models/chapter_comment.dart';
 import '../models/comic.dart';
 import '../models/user_manager.dart';
+import '../sources/source_registry.dart';
 import 'app_logger.dart';
 import 'app_platform.dart';
+import 'comic_archive_source.dart';
+import 'comic_zip_importer.dart';
 import 'downloaded_file_path.dart';
 import 'json_helpers.dart';
 import 'upscale_service.dart';
@@ -28,6 +31,8 @@ part 'download_manager_parts/comic_store.dart';
 part 'download_manager_parts/content_download.dart';
 part 'download_manager_parts/delete_migrate.dart';
 part 'download_manager_parts/queries.dart';
+part 'download_manager_parts/zip_import.dart';
+part 'download_manager_parts/remote_import.dart';
 
 class DownloadManager extends ChangeNotifier {
   static final DownloadManager _instance = DownloadManager._();

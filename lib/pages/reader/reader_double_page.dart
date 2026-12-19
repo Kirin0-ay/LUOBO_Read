@@ -619,16 +619,29 @@ extension _ReaderDoublePage on _ReaderPageState {
         ? (screenSize.width * dpr).round()
         : null;
     final ImageProvider<Object> baseProvider = chapter.isDownloaded
-        ? FileImage(File(source))
+        ? localReaderImageProvider(source, upscale: _user.readerUpscaleEnabled)
         : CachedNetworkImageProvider(
             source,
             cacheManager: _readerImageCacheManager,
           );
     // 与 _buildImage 共用相同的 ResizeImage 缓存键，避免同一张图按原图再解码一遍。
-    final ImageProvider<Object> imageProvider = ResizeImage.resizeIfNeeded(
+    final ImageProvider<Object> resizedProvider = ResizeImage.resizeIfNeeded(
       memCacheWidth != null && memCacheWidth > 0 ? memCacheWidth : null,
       null,
       baseProvider,
+    );
+    final screen = MediaQuery.maybeSizeOf(context);
+    final viewport = screen == null
+        ? const Size(360, 800)
+        : (_isWidePage(anchor)
+              ? screen
+              : Size(screen.width / 2, screen.height));
+    final ImageProvider<Object> imageProvider = _wrapAutoCropProvider(
+      resizedProvider,
+      source,
+      viewport: viewport,
+      mode: MangaCropViewportMode.contain,
+      reloadVersion: _imageReloadVersions[_spreadImageRetryKey(anchor)] ?? 0,
     );
     _resolveAndCacheImageSize(
       imageProvider,

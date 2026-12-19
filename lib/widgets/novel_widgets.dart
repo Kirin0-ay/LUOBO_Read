@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -26,6 +27,7 @@ class NovelCover extends StatelessWidget {
     this.localPath,
     this.localCacheWidth,
     this.withSurface = true,
+    this.withBottomFade = true,
   });
 
   final String url;
@@ -34,6 +36,7 @@ class NovelCover extends StatelessWidget {
   final String? localPath;
   final int? localCacheWidth;
   final bool withSurface;
+  final bool withBottomFade;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +63,30 @@ class NovelCover extends StatelessWidget {
               height: double.infinity,
             );
     }
-    final cover = CoverBrightnessFilter(child: image);
+    final filtered = CoverBrightnessFilter(child: image);
+    final Widget cover = withBottomFade
+        ? Stack(
+            fit: StackFit.expand,
+            children: [
+              filtered,
+              IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: const [0.72, 1.0],
+                      colors: [
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: 0.16),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : filtered;
     return withSurface
         ? ComicCardSurface(child: cover)
         : ClipRRect(borderRadius: AppRadius.smR, child: cover);
@@ -86,6 +112,7 @@ class NovelBookCard extends StatelessWidget {
     this.heroTagBase,
     this.cover,
     this.selected,
+    this.rank,
     this.footerText,
     this.footerLabel,
     this.reserveSubtitleLine = false,
@@ -100,6 +127,9 @@ class NovelBookCard extends StatelessWidget {
 
   /// Null outside selection mode; otherwise show the state on the cover.
   final bool? selected;
+
+  /// Optional top-left ranking badge (matches manga home ranking style).
+  final int? rank;
   final String? footerText;
   final String? footerLabel;
 
@@ -129,7 +159,9 @@ class NovelBookCard extends StatelessWidget {
     final metaStyle = AppTypography.meta(
       theme.textTheme,
     )?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final titleStyle = theme.textTheme.bodySmall;
+    final titleStyle = theme.textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w600,
+    );
     final alignLines = reserveSubtitleLine || reserveFooterLine;
     final metaStrut = alignLines && metaStyle != null
         ? StrutStyle.fromTextStyle(metaStyle, forceStrutHeight: true)
@@ -144,27 +176,36 @@ class NovelBookCard extends StatelessWidget {
         subtitle ?? book.authors.map((author) => author.name).join(' / ');
     final coverWidget = _buildHero(cover ?? NovelCover(url: book.cover));
     final selection = selected;
+    final badgeRank = rank;
+    final Widget coverBox = (selection == null && badgeRank == null)
+        ? coverWidget
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              coverWidget,
+              if (badgeRank != null)
+                Positioned(
+                  left: 6,
+                  top: 6,
+                  child: _NovelRankBadge(rank: badgeRank),
+                ),
+              if (selection != null)
+                PositionedDirectional(
+                  top: AppSpacing.sm,
+                  end: AppSpacing.sm,
+                  child: CoverSelectionBadge(selected: selection),
+                ),
+            ],
+          );
+
     final card = InkWell(
       onTap: onTap,
       onLongPress: onLongPress,
+      borderRadius: AppRadius.lgR,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: selection == null
-                ? coverWidget
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      coverWidget,
-                      PositionedDirectional(
-                        top: AppSpacing.sm,
-                        end: AppSpacing.sm,
-                        child: CoverSelectionBadge(selected: selection),
-                      ),
-                    ],
-                  ),
-          ),
+          Expanded(child: coverBox),
           const SizedBox(height: 6),
           Text(
             book.name,
@@ -173,7 +214,7 @@ class NovelBookCard extends StatelessWidget {
             style: titleStyle,
             strutStyle: titleStrut,
           ),
-          const SizedBox(height: AppSpacing.xs),
+          const SizedBox(height: 2),
           if (meta.isNotEmpty || book.datetimeUpdated.isNotEmpty)
             Row(
               children: [
@@ -223,6 +264,65 @@ class NovelBookCard extends StatelessWidget {
     return selection == null
         ? card
         : Semantics(selected: selection, child: card);
+  }
+}
+
+class _NovelRankBadge extends StatelessWidget {
+  const _NovelRankBadge({required this.rank});
+
+  final int rank;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final gradientColors = switch (rank) {
+      1 => const [Color(0xFFFFE27A), Color(0xFFF5B942)],
+      2 => const [Color(0xFFF1F5F9), Color(0xFFC4CFDD)],
+      3 => const [Color(0xFFF7C6A3), Color(0xFFD98A5C)],
+      _ => null,
+    };
+    final foreground = switch (rank) {
+      1 => const Color(0xFF5A3B00),
+      2 => const Color(0xFF334155),
+      3 => const Color(0xFF5A2E0D),
+      _ => cs.onSurfaceVariant,
+    };
+    return Container(
+      width: 26,
+      height: 26,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: gradientColors == null ? cs.surfaceContainerHigh : null,
+        gradient: gradientColors == null
+            ? null
+            : LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: gradientColors,
+              ),
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.85),
+          width: 1.5,
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 4,
+            offset: Offset(0, 1),
+          ),
+        ],
+      ),
+      child: Text(
+        '$rank',
+        style: TextStyle(
+          color: foreground,
+          fontSize: rank >= 100 ? 10 : 12,
+          fontWeight: FontWeight.w800,
+          height: 1,
+        ),
+      ),
+    );
   }
 }
 
@@ -364,16 +464,26 @@ class NovelEmptyView extends StatelessWidget {
   }
 }
 
-/// Keep covers in the app's existing size range; reserve enough room for two
-/// title lines even with accessibility text scaling enabled.
+/// Responsive cover grid matching the manga home pane density across mobile
+/// and wide desktop screens.
 SliverGridDelegate novelGridDelegate(BuildContext context, double width) {
-  final columns = (width / 150).ceil().clamp(2, 8);
-  final coverWidth = (width - AppSpacing.md * (columns - 1)) / columns;
+  const spacing = AppSpacing.md;
+  final int columns;
+  if (width < 640) {
+    columns = math.max(2, (width / (112.0 + spacing)).ceil());
+  } else {
+    final targetWidth = width >= 1400 ? 150.0 : 120.0;
+    columns = math.max(3, (width / (targetWidth + spacing)).floor());
+  }
+  final coverWidth = math.max(
+    1.0,
+    (width - spacing * (columns - 1)) / columns,
+  );
   return SliverGridDelegateWithFixedCrossAxisCount(
     crossAxisCount: columns,
-    crossAxisSpacing: AppSpacing.md,
-    mainAxisSpacing: AppSpacing.lg,
+    crossAxisSpacing: spacing,
+    mainAxisSpacing: AppSpacing.md,
     mainAxisExtent:
-        coverWidth * 1.4 + MediaQuery.textScalerOf(context).scale(58),
+        coverWidth * 1.42 + MediaQuery.textScalerOf(context).scale(46),
   );
 }

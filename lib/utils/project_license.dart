@@ -1,9 +1,13 @@
-/// Kira 自身的许可证全文。
+/// LUOBO Read 自身的许可证全文。
 ///
 /// 与项目根 `LICENSE` 文件保持一致；若 `LICENSE` 变更，请同步更新此处。
 /// 第三方依赖的许可由构建工具收集，不在此文件中维护。
 const projectLicenseText = '''MIT License
 
+Copyright (c) 2026 LUOBO Read contributors
+Project: https://github.com/Kirin0-ay/LUOBO_Readzzz
+
+Based on Kira (https://github.com/caolib/kira)
 Copyright (c) 2026 孤独的Lonely
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

@@ -22,7 +22,7 @@ double comicDetailInfoPaneWidth(Size size) =>
 /// 详情页章节卡片：标题 + 可选状态副标题的紧凑卡片。
 /// 在网格中使用时必须以 [chapterTileExtent] 的返回值作为 mainAxisExtent，
 /// 否则大字号/高显示缩放下内容会纵向溢出。
-class ChapterCard extends StatelessWidget {
+class ChapterCard extends StatefulWidget {
   final String name;
   final String? subtitle;
   final bool isSelected;
@@ -49,139 +49,157 @@ class ChapterCard extends StatelessWidget {
   });
 
   @override
+  State<ChapterCard> createState() => _ChapterCardState();
+}
+
+class _ChapterCardState extends State<ChapterCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final tt = theme.textTheme;
     final brightness = theme.brightness;
+    final isDark = brightness == Brightness.dark;
+    final hovered = _hovered && !widget.isSelected;
 
-    final backgroundColor = isSelected
-        ? cs.secondaryContainer
-        : isLastRead
-        ? cs.primaryContainer
-        : isRead
-        ? Color.alphaBlend(
-            cs.primary.withValues(
-              alpha: brightness == Brightness.dark ? 0.16 : 0.08,
-            ),
-            cs.surfaceContainerLow,
-          )
-        : cs.surfaceContainerLow;
-    final foregroundColor = isSelected
-        ? cs.onSecondaryContainer
-        : isLastRead
-        ? cs.onPrimaryContainer
-        : isRead
-        ? cs.onSurface.withValues(
-            alpha: brightness == Brightness.dark ? 0.70 : 0.62,
-          )
-        : cs.onSurface;
-    final subtitleColor = isSelected
-        ? foregroundColor.withValues(alpha: 0.8)
-        : isRead && !isLastRead
-        ? cs.onSurfaceVariant.withValues(
-            alpha: brightness == Brightness.dark ? 0.72 : 0.62,
-          )
-        : cs.onSurfaceVariant;
+    final Color backgroundColor;
+    final Color borderColor;
+    final double borderWidth;
+    final Color foregroundColor;
+    final Color subtitleColor;
 
-    return AnimatedContainer(
-      duration: adaptiveDuration(context, const Duration(milliseconds: 160)),
-      foregroundDecoration: BoxDecoration(
-        borderRadius: AppRadius.mdR,
-        border: Border.all(
-          color: cs.primary.withValues(alpha: isLocateHighlighted ? 1 : 0),
-          width: 2,
-        ),
-      ),
-      decoration: BoxDecoration(
-        color: backgroundColor,
-        borderRadius: AppRadius.mdR,
-        border: Border.all(
-          color: isSelected
-              ? cs.primary
-              : cs.outlineVariant.withValues(
-                  alpha: brightness == Brightness.dark ? 0.22 : 0.45,
-                ),
-          width: isSelected ? 1.4 : 0.6,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(
-              alpha: brightness == Brightness.dark ? 0.30 : 0.14,
+    if (widget.isSelected) {
+      backgroundColor = cs.secondaryContainer;
+      borderColor = cs.primary;
+      borderWidth = 1.4;
+      foregroundColor = cs.onSecondaryContainer;
+      subtitleColor = foregroundColor.withValues(alpha: 0.8);
+    } else if (widget.isLastRead) {
+      backgroundColor = Color.alphaBlend(
+        cs.primary.withValues(alpha: isDark ? 0.22 : 0.14),
+        cs.surfaceContainerLow,
+      );
+      borderColor = cs.primary.withValues(alpha: 0.65);
+      borderWidth = 1.2;
+      foregroundColor = cs.primary;
+      subtitleColor = cs.primary.withValues(alpha: 0.78);
+    } else if (widget.isRead) {
+      backgroundColor = Color.alphaBlend(
+        cs.primary.withValues(alpha: isDark ? 0.10 : 0.05),
+        cs.surfaceContainerLow,
+      );
+      borderColor = cs.outlineVariant.withValues(alpha: isDark ? 0.18 : 0.32);
+      borderWidth = 0.6;
+      foregroundColor = cs.onSurface.withValues(alpha: isDark ? 0.62 : 0.56);
+      subtitleColor = cs.onSurfaceVariant.withValues(
+        alpha: isDark ? 0.58 : 0.55,
+      );
+    } else {
+      backgroundColor = cs.surfaceContainerLow;
+      borderColor = cs.outlineVariant.withValues(alpha: isDark ? 0.22 : 0.45);
+      borderWidth = 0.6;
+      foregroundColor = cs.onSurface;
+      subtitleColor = cs.onSurfaceVariant;
+    }
+
+    final effectiveBackground = hovered
+        ? Color.alphaBlend(cs.primary.withValues(alpha: 0.06), backgroundColor)
+        : backgroundColor;
+    final effectiveBorder = hovered
+        ? cs.primary.withValues(alpha: 0.35)
+        : borderColor;
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: adaptiveDuration(context, const Duration(milliseconds: 160)),
+        curve: Curves.easeOutCubic,
+        foregroundDecoration: BoxDecoration(
+          borderRadius: AppRadius.mdR,
+          border: Border.all(
+            color: cs.primary.withValues(
+              alpha: widget.isLocateHighlighted ? 1 : 0,
             ),
-            blurRadius: brightness == Brightness.dark ? 12 : 14,
-            spreadRadius: brightness == Brightness.dark ? 0 : -1,
-            offset: const Offset(0, 4),
+            width: 2,
           ),
-        ],
-      ),
-      child: Stack(
-        children: [
-          Material(
-            color: Colors.transparent,
-            borderRadius: AppRadius.mdR,
-            child: InkWell(
+        ),
+        decoration: BoxDecoration(
+          color: effectiveBackground,
+          borderRadius: AppRadius.mdR,
+          border: Border.all(color: effectiveBorder, width: borderWidth),
+          boxShadow: AppShadows.sm(cs),
+        ),
+        child: Stack(
+          children: [
+            Material(
+              color: Colors.transparent,
               borderRadius: AppRadius.mdR,
-              onTap: onTap,
-              onLongPress: onLongPress,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: tt.bodySmall?.copyWith(
-                          color: foregroundColor,
-                          fontWeight: isLastRead || isSelected
-                              ? FontWeight.bold
-                              : FontWeight.normal,
-                        ),
-                      ),
-                      if (subtitle case final subtitle?) ...[
-                        const SizedBox(height: 2),
+              child: InkWell(
+                borderRadius: AppRadius.mdR,
+                onTap: widget.onTap,
+                onLongPress: widget.onLongPress,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
                         Text(
-                          subtitle,
+                          widget.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: tt.labelSmall?.copyWith(
-                            color: subtitleColor,
-                            fontSize: 12,
+                          style: tt.bodySmall?.copyWith(
+                            color: foregroundColor,
+                            fontWeight: widget.isLastRead || widget.isSelected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
                           ),
                         ),
+                        if (widget.subtitle case final subtitle?) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: tt.labelSmall?.copyWith(
+                              color: subtitleColor,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-          if (isDownloaded)
-            const Positioned(top: 4, right: 4, child: _DownloadedBadge()),
-          if (progressRatio != null)
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  bottom: Radius.circular(10),
-                ),
-                child: LinearProgressIndicator(
-                  minHeight: 3,
-                  value: progressRatio,
+            if (widget.isDownloaded)
+              const Positioned(top: 4, right: 4, child: _DownloadedBadge()),
+            if (widget.progressRatio != null)
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: ClipRRect(
+                  borderRadius: const BorderRadius.vertical(
+                    bottom: Radius.circular(10),
+                  ),
+                  child: LinearProgressIndicator(
+                    minHeight: 3,
+                    value: widget.progressRatio,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

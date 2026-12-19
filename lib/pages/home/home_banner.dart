@@ -144,15 +144,14 @@ class _MangaBannerCard extends StatelessWidget {
     final cs = theme.colorScheme;
     final tt = theme.textTheme;
     final isDark = cs.brightness == Brightness.dark;
-    final titleColor = isDark ? cs.onSurface : Colors.white;
-    final briefColor = isDark
-        ? cs.onSurfaceVariant
-        : Colors.white.withValues(alpha: 0.85);
+    final titleColor = cs.onSurface;
+    final briefColor = cs.onSurfaceVariant;
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: ComicCardSurface(
+        borderRadius: AppRadius.xlR,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -181,33 +180,54 @@ class _MangaBannerCard extends StatelessWidget {
               ),
             ),
             Positioned(
-              left: 14,
-              right: 14,
-              bottom: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (item.title.isNotEmpty)
-                    Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.titleMedium?.copyWith(
-                        color: titleColor,
-                        fontWeight: FontWeight.bold,
+              left: 10,
+              right: 10,
+              bottom: 10,
+              child: ClipRRect(
+                borderRadius: AppRadius.lgR,
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: cs.surfaceContainer.withValues(
+                        alpha: isDark ? 0.72 : 0.78,
+                      ),
+                      borderRadius: AppRadius.lgR,
+                      border: Border.all(
+                        color: cs.outlineVariant.withValues(alpha: 0.6),
                       ),
                     ),
-                  if (item.brief.isNotEmpty && item.brief != item.title) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      item.brief,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.bodySmall?.copyWith(color: briefColor),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (item.title.isNotEmpty)
+                            Text(
+                              item.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.titleMedium?.copyWith(
+                                color: titleColor,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          if (item.brief.isNotEmpty &&
+                              item.brief != item.title) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              item.brief,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.bodySmall?.copyWith(color: briefColor),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                  ],
-                ],
+                  ),
+                ),
               ),
             ),
           ],

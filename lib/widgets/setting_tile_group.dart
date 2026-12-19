@@ -3,29 +3,13 @@ import 'package:flutter/material.dart';
 import '../theme/app_radius.dart';
 
 /// A group of setting tiles separated by small gaps instead of dividers.
-///
-/// Inspired by RikkaHub's `CardGroup`: each child is wrapped in a rounded
-/// [Material] clip with a [ColorScheme.surfaceBright] background, and tiles
-/// are stacked with a thin [gap] between them that reveals the page
-/// background — producing a subtle groove rather than a drawn line. Corner
-/// radii follow RikkaHub's scheme: outer corners (top of the first tile,
-/// bottom of the last) use [outerRadius], inner corners use [innerRadius].
-///
-/// Shadows follow the global card elevation from [CardTheme] — the same
-/// mechanism [Card] uses — so the「卡片阴影大小」setting applies here too.
-///
-/// Wrap each child in a [ListTile] / [SwitchListTile] (or any widget whose
-/// ink you want clipped to the tile shape).
-///
-/// Pass [axis] = [Axis.horizontal] to lay tiles out side by side — for rows of
-/// equal-weight actions such as the about page's「仓库 / 反馈 / 日志」. Children
-/// are wrapped in [Expanded], so they must be inside a bounded-width parent.
 class SettingTileGroup extends StatelessWidget {
   final List<Widget> children;
   final Color? color;
   final double gap;
   final double outerRadius;
   final double innerRadius;
+  final Gradient? firstTileGradient;
 
   /// [Axis.vertical] stacks tiles (default); [Axis.horizontal] puts them in a row.
   final Axis axis;
@@ -38,6 +22,7 @@ class SettingTileGroup extends StatelessWidget {
     this.outerRadius = AppRadius.lg,
     this.innerRadius = AppRadius.xs,
     this.axis = Axis.vertical,
+    this.firstTileGradient,
   });
 
   BorderRadius _radiusFor(int index, int count, Axis axis) {
@@ -70,8 +55,6 @@ class SettingTileGroup extends StatelessWidget {
     final bg = color ?? cs.surfaceBright;
     final count = children.length;
     if (axis == Axis.horizontal) {
-      // IntrinsicHeight + stretch 让各 tile 等高:内容行高不同(如仅一方有
-      // 两行文字)时,背景块仍对齐成一条。
       return IntrinsicHeight(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -81,6 +64,7 @@ class SettingTileGroup extends StatelessWidget {
                 child: _SettingTile(
                   background: bg,
                   borderRadius: _radiusFor(i, count, Axis.horizontal),
+                  gradient: i == 0 ? firstTileGradient : null,
                   child: children[i],
                 ),
               ),
@@ -96,6 +80,7 @@ class SettingTileGroup extends StatelessWidget {
           _SettingTile(
             background: bg,
             borderRadius: _radiusFor(i, count, Axis.vertical),
+            gradient: i == 0 ? firstTileGradient : null,
             child: children[i],
           ),
           if (i != count - 1) SizedBox(height: gap),
@@ -109,25 +94,41 @@ class _SettingTile extends StatelessWidget {
   final Widget child;
   final Color background;
   final BorderRadius borderRadius;
+  final Gradient? gradient;
 
   const _SettingTile({
     required this.child,
     required this.background,
     required this.borderRadius,
+    this.gradient,
   });
 
   @override
   Widget build(BuildContext context) {
-    // 与 Card 同源的阴影机制：读取全局 CardTheme.elevation（由「卡片阴影
-    // 大小」设置驱动），保证设置页的滑块对所有卡片生效。
+    final cs = Theme.of(context).colorScheme;
     final elevation = Theme.of(context).cardTheme.elevation ?? 0;
-    return Material(
-      color: background,
-      borderRadius: borderRadius,
-      clipBehavior: Clip.antiAlias,
-      elevation: elevation,
-      surfaceTintColor: Colors.transparent,
-      child: child,
+    return DecoratedBox(
+      position: DecorationPosition.foreground,
+      decoration: BoxDecoration(
+        borderRadius: borderRadius,
+        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.9)),
+      ),
+      child: Material(
+        color: gradient == null ? background : Colors.transparent,
+        borderRadius: borderRadius,
+        clipBehavior: Clip.antiAlias,
+        elevation: elevation,
+        surfaceTintColor: Colors.transparent,
+        child: gradient == null
+            ? child
+            : Ink(
+                decoration: BoxDecoration(
+                  gradient: gradient,
+                  borderRadius: borderRadius,
+                ),
+                child: child,
+              ),
+      ),
     );
   }
 }

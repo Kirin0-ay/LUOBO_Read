@@ -40,7 +40,7 @@ class AppStatusColors {
 
   /// "热门评论" 角标的火焰橙——评论子系统的品牌化强调色(非语义状态)。
   /// 曾以同值同名常量在 chapter/comic 两套评论里各定义一份,收编于此。
-  static const Color hotAccent = Color(0xFFFF7A2F);
+  static const Color hotAccent = Color(0xFFFF7A45);
 
   /// 预览版(Beta)渠道徽标的琥珀色:不随明暗主题变化,保持稳定的预警观感。
   static const Color betaAccent = Color(0xFFFFC107); // amber 500
@@ -51,13 +51,13 @@ class AppStatusColors {
   /// 刻意不跟随 [ColorScheme.error]：M3 的 error 在暗色下会变成浅粉底
   /// (#FFB4AB) + 深红字，小面积角标失去警示感。这里固定使用亮色模式的
   /// 深红 + 白字，深浅色观感一致（产品特例，不参与全局深浅色适配）。
-  static const Color updateAccent = Color(0xFFBA1A1A);
+  static const Color updateAccent = Color(0xFFFF4D6D);
   static const Color onUpdateAccent = Color(0xFFFFFFFF);
 
   /// 书架「未读」角标的实心深蓝底与前景色。
   ///
   /// 与 [updateAccent] 形成冷暖对比，同样固定深底白字以保证亮暗模式与
   /// 各类封面底色上的可读性，且不随红/粉主题色变化而与「更新」撞色。
-  static const Color unreadAccent = Color(0xFF1565C0);
+  static const Color unreadAccent = Color(0xFF0EA5E9);
   static const Color onUnreadAccent = Color(0xFFFFFFFF);
 }

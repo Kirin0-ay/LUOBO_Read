@@ -25,22 +25,32 @@ import 'repositories/epub_incoming_documents.dart';
 import 'repositories/epub_library.dart';
 import 'repositories/novel_bookshelf_repository.dart';
 import 'routing/app_router.dart';
+import 'sources/custom_source_store.dart';
 import 'theme/app_radius.dart';
 import 'theme/app_typography.dart';
+import 'theme/light_manga_theme.dart';
 import 'utils/app_logger.dart';
 import 'utils/app_platform.dart';
 import 'utils/app_storage.dart';
+import 'utils/device_sync_service.dart';
 import 'utils/display_mode_preference.dart';
 import 'utils/download_foreground_controller.dart';
 import 'utils/download_manager.dart';
+import 'utils/endpoint_auto_switcher.dart';
 import 'utils/font_manager.dart';
 import 'utils/kira_links.dart';
+import 'utils/local_library_server.dart';
 import 'utils/network_proxy.dart';
 import 'utils/novel_download_manager.dart';
+import 'utils/remote_library_endpoints.dart';
 import 'utils/settings_backup.dart';
+import 'utils/upscale_service.dart';
+import 'utils/user_guide_gate.dart';
+import 'utils/window_chrome.dart';
 import 'widgets/app_sheet.dart';
 import 'widgets/backup_recovery_app.dart';
 import 'widgets/chapter_list_action_style.dart';
+import 'widgets/desktop_back_wrapper.dart';
 import 'widgets/startup_failure_app.dart';
 
 bool get isDesktop =>
@@ -180,10 +190,25 @@ void _installProcessErrorHandlers() {
 Future<void> _bootstrap() async {
   await AppLogger.instance.init();
   await _startupStep('user_manager', () => UserManager().init());
+  await _startupStep('custom_sources', () => CustomSourceStore.instance.load());
   await _startupStep('network_proxy', NetworkProxy.init);
+  await _startupStep('endpoint_switchers', () async {
+    await RemoteLibraryEndpoints.loadConfig();
+    UpscaleService.syncEndpointConfig();
+    EndpointAutoSwitchMonitor.register(() async {
+      await Future.wait(<Future<void>>[
+        UpscaleService.refreshEndpoint(),
+        RemoteLibraryEndpoints.refresh(),
+      ]);
+    });
+  });
   // 恢复漫画与轻小说持久化下载队列并自动续传。
   final comicDownloads = DownloadManager();
   await _startupStep('comic_downloads', comicDownloads.init);
+  if (isDesktop) {
+    unawaited(_startupStep('local_library_server', LocalLibraryServer().start));
+  }
+  unawaited(_startupStep('device_sync', DeviceSyncService().startIfConfigured));
   try {
     // 旧版本书架缓存曾把 COPY token 放入固定 cache key，启动时只删除
     // 旧 envelope；新的按 scope/排序分区由仓库按需加载。
@@ -321,14 +346,31 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
     }
   }
 
-  CardThemeData _cardTheme(ColorScheme cs) => CardThemeData(
-    clipBehavior: Clip.hardEdge,
-    shape: RoundedRectangleBorder(borderRadius: AppRadius.lgR),
-    elevation: _user.theme.cardShadowElevation,
-    surfaceTintColor: Colors.transparent,
-    // 与全应用卡片色统一（SettingTileGroup 等同款）；显式指定颜色的卡片不受影响。
-    color: cs.surfaceBright,
-  );
+  CardThemeData _cardTheme(ColorScheme cs) {
+    final isLight = cs.brightness == Brightness.light;
+    // AMOLED 模式 surface 被压为纯黑，保持原有“无描边”表现。
+    final isAmoled =
+        cs.brightness == Brightness.dark &&
+        cs.surface == const Color(0xFF000000);
+    return CardThemeData(
+      clipBehavior: Clip.hardEdge,
+      shape: RoundedRectangleBorder(
+        borderRadius: AppRadius.lgR,
+        side: isLight
+            ? BorderSide(color: cs.outlineVariant)
+            : isAmoled
+            ? BorderSide.none
+            : BorderSide(
+                color: cs.outlineVariant.withValues(alpha: 0.6),
+                width: 0.8,
+              ),
+      ),
+      elevation: _user.theme.cardShadowElevation,
+      surfaceTintColor: Colors.transparent,
+      // 与全应用卡片色统一（SettingTileGroup 等同款）；显式指定颜色的卡片不受影响。
+      color: cs.surfaceBright,
+    );
+  }
 
   // Router 必须只创建一次：若在 build() 里调用 createAppRouter()，
   // 每次 UserManager 通知（任意设置变化都会触发）都会重建 GoRouter，
@@ -400,7 +442,19 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _listenForEpubs();
       unawaited(_checkSharedLinkClipboard());
+      unawaited(_maybeShowUserGuide());
     });
+  }
+
+  /// 首次启动（根页面且未看过说明）自动打开使用说明。
+  /// 从外部/深链直接进入其他页面时不打断用户。
+  Future<void> _maybeShowUserGuide() async {
+    if (!mounted) return;
+    if (!await UserGuideGate.shouldShow()) return;
+    if (!mounted) return;
+    final location = _router.routerDelegate.currentConfiguration.uri.path;
+    if (location.isNotEmpty && location != '/') return;
+    unawaited(_router.pushNamed<void>(AppRoutes.userGuide));
   }
 
   Future<void> _runStartupSyncAndSchedule() async {
@@ -518,6 +572,8 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       ref.read(networkAutoTestSchedulerProvider).poke();
       unawaited(_runResumeSyncAndSchedule());
       unawaited(_checkSharedLinkClipboard());
+      unawaited(UpscaleService.handleAppResumed());
+      unawaited(RemoteLibraryEndpoints.refresh());
     }
   }
 
@@ -607,6 +663,11 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       );
     }
 
+    // 浅色模式采用暖米白漫画纸配色；主色仍跟随主题色设置。
+    if (brightness == Brightness.light) {
+      colorScheme = LightMangaTheme.apply(colorScheme);
+    }
+
     // AMOLED 纯黑模式：暗色下把背景/表面压到纯黑，省电且无拖影。
     if (brightness == Brightness.dark && _user.theme.amoledDark) {
       const black = Color(0xFF000000);
@@ -619,13 +680,24 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       );
     }
 
-    // 暗色分层与前景收敛：M3 的 surfaceBright 是 T24（最高浮层色阶），铺在 T6 的
-    // 页面背景上比底部导航栏（surfaceContainer T12）还亮 12 档，降到 T17 让卡片
-    // 不泛白；同时把 T90/T80 的全局文字色阶同步收敛到柔和档，褪去暗光下的刺眼感。
+    // 深色分层：AMOLED 维持原有纯黑与 surfaceBright 收敛；非 AMOLED 采用
+    // Midnight ACG 冷夜深蓝表面色阶（主色仍跟随动态取色 / 主题种子色）。
     if (brightness == Brightness.dark) {
-      colorScheme = AppTypography.softenDarkColorScheme(
-        colorScheme.copyWith(surfaceBright: colorScheme.surfaceContainerHigh),
-      );
+      if (_user.theme.amoledDark) {
+        colorScheme = AppTypography.softenDarkColorScheme(
+          colorScheme.copyWith(surfaceBright: colorScheme.surfaceContainerHigh),
+        );
+      } else {
+        colorScheme = AppTypography.softenDarkColorScheme(
+          colorScheme.copyWith(
+            surface: const Color(0xFF0F131E),
+            surfaceBright: const Color(0xFF171C2B),
+            surfaceContainer: const Color(0xFF141927),
+            surfaceContainerHigh: const Color(0xFF1D2438),
+            outlineVariant: const Color(0xFF273047),
+          ),
+        );
+      }
     }
 
     final appFont = _user.theme.appFontFamily;
@@ -642,7 +714,7 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
     // surfaceBright 深 4 档色调），阴影关掉也靠纯色对比区分层级；暗色下
     // surface(T6) 与 surfaceBright(T24) 本就差 18 档，保持默认。
     final pageColor = brightness == Brightness.light
-        ? colorScheme.surfaceContainer
+        ? LightMangaTheme.canvas
         : colorScheme.surface;
 
     final controlSide = WidgetStateProperty.resolveWith<BorderSide>(
@@ -704,6 +776,9 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
   }
 
   Widget _buildAppContent(BuildContext context, Widget? child) {
+    if (Platform.isWindows) {
+      WindowChrome.syncTitleBar(Theme.of(context));
+    }
     final mediaQuery = MediaQuery.of(context);
     final fontSizeFactor =
         _user.theme.defaultFontSize / ThemeSettings.defaultAppFontSize;
@@ -718,7 +793,10 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
         disableAnimations:
             mediaQuery.disableAnimations || _user.theme.reduceMotion,
       ),
-      child: child ?? const SizedBox.shrink(),
+      child: DesktopBackWrapper(
+        router: _router,
+        child: child ?? const SizedBox.shrink(),
+      ),
     );
   }
 

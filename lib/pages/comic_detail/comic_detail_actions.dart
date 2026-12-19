@@ -2,31 +2,34 @@ part of '../comic_detail_page.dart';
 
 extension _ComicDetailActions on _ComicDetailPageState {
   Future<void> _toggleCollect() async {
-    final comicId = _comic?.uuid;
-    if (comicId == null || comicId.isEmpty || _collecting) return;
-
-    final newState = !_isCollected;
-    _setState(() {
-      _collecting = true;
-      _isCollected = newState;
-    });
+    final comic = _comic;
+    if (comic == null || _collecting) return;
+    _setState(() => _collecting = true);
     try {
-      await _api.manga.toggleCollect(comicId, collect: newState);
+      final added = await _favoriteStore.toggle(comic);
+      if (!mounted) return;
+      _setState(() => _isCollected = added);
+      final l10n = AppLocalizations.of(context)!;
       await _saveCache();
+      if (!mounted) return;
+      showToast(
+        context,
+        added ? l10n.comicFavoriteAdded : l10n.comicFavoriteRemoved,
+      );
     } catch (e, stack) {
       unawaited(
         AppLogger.instance.recordWarning(
           e,
           stackTrace: stack,
-          source: 'comic_detail.toggle_collect',
+          source: 'comic_detail.toggle_favorite',
         ),
       );
       if (mounted) {
-        _setState(() => _isCollected = !newState);
-        await _saveCache();
+        _setState(
+          () => _isCollected = _favoriteStore.isFavorite(widget.pathWord),
+        );
       }
     } finally {
-      // 早退时也要解锁，否则一次失败就再也点不动。
       if (mounted) _setState(() => _collecting = false);
     }
   }

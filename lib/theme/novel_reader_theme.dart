@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../models/novel_reader_settings.dart';
-import 'reader_chrome.dart';
 
 /// 阅读纸张只根据系统亮暗选择方案，不受 App 的强制主题影响。
 @immutable
@@ -50,10 +49,7 @@ class NovelReaderPalette {
         Color(NovelReaderSettings.defaultCustomBackgroundColor),
         Color(NovelReaderSettings.defaultCustomTextColor),
       ),
-      'dark' => const NovelReaderPalette(
-        ReaderChrome.surface,
-        ReaderChrome.onSurfaceMuted,
-      ),
+      'dark' => const NovelReaderPalette(Color(0xFF000000), Color(0xB3FFFFFF)),
       'gray' => const NovelReaderPalette(Color(0xFF222222), Color(0xFFC8C8C8)),
       'green' => const NovelReaderPalette(Color(0xFFE0EAD7), Color(0xFF2F3A30)),
       _ => const NovelReaderPalette(Color(0xFFFFFFFF), Color(0xFF212121)),

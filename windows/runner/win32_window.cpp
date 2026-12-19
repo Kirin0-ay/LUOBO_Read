@@ -1,5 +1,7 @@
 #include "win32_window.h"
 
+#include <cstring>
+
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
@@ -14,6 +16,15 @@ namespace {
 /// See: https://docs.microsoft.com/windows/win32/api/dwmapi/ne-dwmapi-dwmwindowattribute
 #ifndef DWMWA_USE_IMMERSIVE_DARK_MODE
 #define DWMWA_USE_IMMERSIVE_DARK_MODE 20
+#endif
+#ifndef DWMWA_BORDER_COLOR
+#define DWMWA_BORDER_COLOR 34
+#endif
+#ifndef DWMWA_CAPTION_COLOR
+#define DWMWA_CAPTION_COLOR 35
+#endif
+#ifndef DWMWA_TEXT_COLOR
+#define DWMWA_TEXT_COLOR 36
 #endif
 
 constexpr const wchar_t kWindowClassName[] = L"FLUTTER_RUNNER_WIN32_WINDOW";
@@ -51,6 +62,45 @@ void EnableFullDpiSupportIfAvailable(HWND hwnd) {
     enable_non_client_dpi_scaling(hwnd);
   }
   FreeLibrary(user32_module);
+}
+
+/// 生成一张完全透明的标题栏小图标：隐藏左上角软件图标，同时保留任务栏
+/// 与 Alt+Tab 使用的可执行文件/大图标。
+HICON CreateTransparentTitleIcon() {
+  constexpr int kSize = 16;
+  BITMAPV5HEADER header{};
+  header.bV5Size = sizeof(BITMAPV5HEADER);
+  header.bV5Width = kSize;
+  header.bV5Height = kSize;
+  header.bV5Planes = 1;
+  header.bV5BitCount = 32;
+  header.bV5Compression = BI_BITFIELDS;
+  header.bV5RedMask = 0x00FF0000;
+  header.bV5GreenMask = 0x0000FF00;
+  header.bV5BlueMask = 0x000000FF;
+  header.bV5AlphaMask = 0xFF000000;
+
+  void* bits = nullptr;
+  HDC dc = GetDC(nullptr);
+  HBITMAP color = CreateDIBSection(
+      dc, reinterpret_cast<BITMAPINFO*>(&header), DIB_RGB_COLORS, &bits,
+      nullptr, 0);
+  ReleaseDC(nullptr, dc);
+  if (!color) {
+    return nullptr;
+  }
+  // AND 蒙版全 1 表示完全透明；32 位色图全 0，不留下任何可见像素。
+  unsigned char mask_bits[kSize * 2];
+  memset(mask_bits, 0xFF, sizeof(mask_bits));
+  HBITMAP mask = CreateBitmap(kSize, kSize, 1, 1, mask_bits);
+  ICONINFO info{};
+  info.fIcon = TRUE;
+  info.hbmColor = color;
+  info.hbmMask = mask;
+  HICON icon = CreateIconIndirect(&info);
+  DeleteObject(color);
+  DeleteObject(mask);
+  return icon;
 }
 
 }  // namespace
@@ -95,6 +145,7 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.cbClsExtra = 0;
     window_class.cbWndExtra = 0;
     window_class.hInstance = GetModuleHandle(nullptr);
+    // 大图标供任务栏/Alt+Tab 使用；左上角小图标稍后替换为透明图标。
     window_class.hIcon =
         LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
     window_class.hbrBackground = 0;
@@ -156,6 +207,7 @@ bool Win32Window::Create(const std::wstring& title,
   }
 
   UpdateTheme(window);
+  SetTitleBarColor(RGB(250, 245, 236), false);
 
   return OnCreate();
 }
@@ -281,6 +333,42 @@ bool Win32Window::OnCreate() {
 
 void Win32Window::OnDestroy() {
   // No-op; provided for subclasses.
+}
+
+void Win32Window::SetTitleBarColor(COLORREF color, bool dark) {
+  if (!window_handle_) {
+    return;
+  }
+  // 标题栏图标来自小图标；换用透明图标后左侧不再显示软件图标。
+  // 任务栏与 Alt+Tab 使用大图标，必须显式设置为应用图标，否则会显示空白。
+  static HICON transparent_icon = CreateTransparentTitleIcon();
+  static HICON app_icon = LoadIcon(
+      GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  if (app_icon) {
+    SendMessageW(window_handle_, WM_SETICON, ICON_BIG,
+                 reinterpret_cast<LPARAM>(app_icon));
+    SetClassLongPtrW(window_handle_, GCLP_HICON,
+                     reinterpret_cast<LONG_PTR>(app_icon));
+  }
+  if (transparent_icon) {
+    SendMessageW(window_handle_, WM_SETICON, ICON_SMALL,
+                 reinterpret_cast<LPARAM>(transparent_icon));
+    SetClassLongPtrW(window_handle_, GCLP_HICONSM,
+                     reinterpret_cast<LONG_PTR>(transparent_icon));
+  }
+
+  BOOL dark_mode = dark ? TRUE : FALSE;
+  DwmSetWindowAttribute(window_handle_, DWMWA_USE_IMMERSIVE_DARK_MODE,
+                        &dark_mode, sizeof(dark_mode));
+  DwmSetWindowAttribute(window_handle_, DWMWA_CAPTION_COLOR, &color,
+                        sizeof(color));
+  // 文字颜色与背景相同，避免任何情况下标题文字可见。
+  DwmSetWindowAttribute(window_handle_, DWMWA_TEXT_COLOR, &color,
+                        sizeof(color));
+  DwmSetWindowAttribute(window_handle_, DWMWA_BORDER_COLOR, &color,
+                        sizeof(color));
+  RedrawWindow(window_handle_, nullptr, nullptr,
+               RDW_INVALIDATE | RDW_FRAME | RDW_UPDATENOW);
 }
 
 void Win32Window::UpdateTheme(HWND const window) {

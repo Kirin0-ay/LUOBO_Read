@@ -18,13 +18,7 @@ class ThemeSettings extends PrefsStore {
   // ── Shared constants (moved from UserManager) ──────────────────────
 
   static const defaultNavKey = 'comic';
-  static const defaultNavOrder = [
-    'comic',
-    'novel',
-    'search',
-    'bookshelf',
-    'profile',
-  ];
+  static const defaultNavOrder = ['comic', 'novel', 'bookshelf', 'profile'];
   static const defaultDisplayModeRefreshRate = 0;
 
   static const appLogoPaths = [
@@ -72,7 +66,7 @@ class ThemeSettings extends PrefsStore {
 
   // ── Fields ─────────────────────────────────────────────────────────
 
-  ThemeMode _themeMode = ThemeMode.system;
+  ThemeMode _themeMode = ThemeMode.light;
   String _themeColor = defaultThemeOptionId;
   DynamicSchemeVariant _themeVariant = defaultThemeVariant;
   int _customThemeColorValue = defaultCustomThemeColor.toARGB32();
@@ -168,7 +162,8 @@ class ThemeSettings extends PrefsStore {
     bool persistMigrations = true,
   }) async {
     syncPrefs(prefs);
-    _themeMode = ThemeMode.values[prefs.getInt(_keyThemeMode) ?? 0];
+    _themeMode =
+        ThemeMode.values[prefs.getInt(_keyThemeMode) ?? ThemeMode.light.index];
     final savedThemeColor = prefs.getString(_keyThemeColor);
     _themeColor = savedThemeColor == customThemeOptionId
         ? customThemeOptionId

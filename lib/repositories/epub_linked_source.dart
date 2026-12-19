@@ -59,7 +59,7 @@ class EpubLinkedSourceAccess {
     final files = await FilePicker.pickFiles(
       dialogTitle: title,
       type: FileType.custom,
-      allowedExtensions: const ['epub'],
+      allowedExtensions: const ['epub', 'zip', 'cbz'],
     );
     return [
       for (final file in files)
@@ -75,6 +75,15 @@ class EpubLinkedSourceAccess {
 
   Future<void> stageSelection(String ticket, String path, int limit) =>
       _channel.invokeMethod<void>('stageSelection', {
+        'ticket': ticket,
+        'path': path,
+        'limit': limit,
+      });
+
+  /// Copies a picked document (Android SAF ticket) to [path] for formats that
+  /// are imported into app storage directly instead of becoming EPUB links.
+  Future<void> copySelection(String ticket, String path, int limit) =>
+      _channel.invokeMethod<void>('copySelection', {
         'ticket': ticket,
         'path': path,
         'limit': limit,

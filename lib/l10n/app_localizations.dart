@@ -175,6 +175,276 @@ abstract class AppLocalizations {
   /// **'漫画'**
   String get comicTabLabel;
 
+  /// No description provided for @bookshelfFavoriteTab.
+  ///
+  /// In zh, this message translates to:
+  /// **'收藏'**
+  String get bookshelfFavoriteTab;
+
+  /// No description provided for @bookshelfFavoriteEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有收藏漫画'**
+  String get bookshelfFavoriteEmptyTitle;
+
+  /// No description provided for @bookshelfFavoriteEmptySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'在漫画或轻小说详情页点击“收藏”后会显示在这里'**
+  String get bookshelfFavoriteEmptySubtitle;
+
+  /// No description provided for @bookshelfFavoriteNovelEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有收藏轻小说'**
+  String get bookshelfFavoriteNovelEmptyTitle;
+
+  /// No description provided for @remoteLibraryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'电脑书库'**
+  String get remoteLibraryTitle;
+
+  /// No description provided for @remoteLibraryDesktopEntryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机访问电脑书库'**
+  String get remoteLibraryDesktopEntryTitle;
+
+  /// No description provided for @remoteLibraryDesktopEntryRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务运行中，点击查看连接地址'**
+  String get remoteLibraryDesktopEntryRunning;
+
+  /// No description provided for @remoteLibraryDesktopEntryStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务未启动，点击开启'**
+  String get remoteLibraryDesktopEntryStopped;
+
+  /// No description provided for @remoteLibraryAddressTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接地址'**
+  String get remoteLibraryAddressTitle;
+
+  /// No description provided for @remoteLibraryAddressHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在手机端 LUOBO Read 的“本地 → 电脑书库”中填写下面的地址。同一 Wi-Fi 用局域网地址；外网可先连接 Tailscale。'**
+  String get remoteLibraryAddressHint;
+
+  /// No description provided for @remoteLibraryNoAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'未检测到可用的局域网地址，请先连接 Wi-Fi 或 Tailscale'**
+  String get remoteLibraryNoAddress;
+
+  /// No description provided for @remoteLibraryCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'复制'**
+  String get remoteLibraryCopy;
+
+  /// No description provided for @remoteLibraryCopied.
+  ///
+  /// In zh, this message translates to:
+  /// **'已复制连接地址'**
+  String get remoteLibraryCopied;
+
+  /// No description provided for @remoteLibraryStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动服务'**
+  String get remoteLibraryStart;
+
+  /// No description provided for @remoteLibraryStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止服务'**
+  String get remoteLibraryStop;
+
+  /// No description provided for @remoteLibraryClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'关闭'**
+  String get remoteLibraryClose;
+
+  /// No description provided for @remoteLibraryStartFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动电脑书库服务失败：{reason}'**
+  String remoteLibraryStartFailed(Object reason);
+
+  /// No description provided for @remoteLibraryUrlLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'电脑地址'**
+  String get remoteLibraryUrlLabel;
+
+  /// No description provided for @remoteLibraryUrlHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如 http://192.168.1.5:8766/t/xxxx'**
+  String get remoteLibraryUrlHint;
+
+  /// No description provided for @remoteLibraryLanUrlLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'局域网地址'**
+  String get remoteLibraryLanUrlLabel;
+
+  /// No description provided for @remoteLibraryRemoteUrlLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程/Tailscale 地址'**
+  String get remoteLibraryRemoteUrlLabel;
+
+  /// No description provided for @remoteLibraryRemoteUrlHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如 http://100.x.x.x:8766/t/xxxx'**
+  String get remoteLibraryRemoteUrlHint;
+
+  /// No description provided for @remoteLibraryAutoSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'按网络自动切换'**
+  String get remoteLibraryAutoSwitch;
+
+  /// No description provided for @remoteLibraryAutoSwitchDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一 Wi-Fi 优先使用局域网地址，外出时自动切换到远程/Tailscale 地址'**
+  String get remoteLibraryAutoSwitchDesc;
+
+  /// No description provided for @remoteLibraryModeLan.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前已连接：局域网'**
+  String get remoteLibraryModeLan;
+
+  /// No description provided for @remoteLibraryModeRemote.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前已连接：远程/Tailscale'**
+  String get remoteLibraryModeRemote;
+
+  /// No description provided for @remoteLibraryModeUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前连接：未检测'**
+  String get remoteLibraryModeUnknown;
+
+  /// No description provided for @remoteLibraryDetectNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即重新检测'**
+  String get remoteLibraryDetectNow;
+
+  /// No description provided for @remoteLibraryConnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接'**
+  String get remoteLibraryConnect;
+
+  /// No description provided for @remoteLibraryDisconnect.
+  ///
+  /// In zh, this message translates to:
+  /// **'断开连接'**
+  String get remoteLibraryDisconnect;
+
+  /// No description provided for @remoteLibraryRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新'**
+  String get remoteLibraryRefresh;
+
+  /// No description provided for @remoteLibraryEditAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改地址'**
+  String get remoteLibraryEditAddress;
+
+  /// No description provided for @remoteLibrarySetupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在电脑端 LUOBO Read 的“本地 → 手机访问电脑书库”中复制连接地址并填写到这里'**
+  String get remoteLibrarySetupHint;
+
+  /// No description provided for @remoteLibraryEmptyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'电脑书库里没有漫画'**
+  String get remoteLibraryEmptyTitle;
+
+  /// No description provided for @remoteLibraryEmptySubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先在电脑端 LUOBO Read 导入或下载本地漫画'**
+  String get remoteLibraryEmptySubtitle;
+
+  /// No description provided for @remoteLibraryChapterCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 话'**
+  String remoteLibraryChapterCount(Object count);
+
+  /// No description provided for @remoteLibraryLoadingComic.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在准备章节…'**
+  String get remoteLibraryLoadingComic;
+
+  /// No description provided for @remoteLibrarySyncFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'读取电脑漫画失败：{reason}'**
+  String remoteLibrarySyncFailed(Object reason);
+
+  /// No description provided for @remoteLibraryConnectFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'连接电脑书库失败：{reason}'**
+  String remoteLibraryConnectFailed(Object reason);
+
+  /// No description provided for @remoteLibraryNoChapters.
+  ///
+  /// In zh, this message translates to:
+  /// **'这部漫画在电脑上没有可阅读的章节'**
+  String get remoteLibraryNoChapters;
+
+  /// No description provided for @comicFavoriteAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已收藏'**
+  String get comicFavoriteAdded;
+
+  /// No description provided for @comicFavoriteUpdateBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新'**
+  String get comicFavoriteUpdateBadge;
+
+  /// No description provided for @comicFavoriteProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'{read}/{total}话'**
+  String comicFavoriteProgress(Object read, Object total);
+
+  /// No description provided for @comicFavoriteProgressRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'{read}话'**
+  String comicFavoriteProgressRead(Object read);
+
+  /// No description provided for @comicFavoriteRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消收藏'**
+  String get comicFavoriteRemoved;
+
   /// No description provided for @novelTitle.
   ///
   /// In zh, this message translates to:
@@ -403,6 +673,12 @@ abstract class AppLocalizations {
   /// **'暂无漫画'**
   String get rankingNoComics;
 
+  /// No description provided for @rankingCountryFilter.
+  ///
+  /// In zh, this message translates to:
+  /// **'国家'**
+  String get rankingCountryFilter;
+
   /// No description provided for @moreButton.
   ///
   /// In zh, this message translates to:
@@ -492,6 +768,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'拷贝'**
   String get homeSourceCopy;
+
+  /// No description provided for @homeSourceSettingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'首页数据源'**
+  String get homeSourceSettingTitle;
+
+  /// No description provided for @homeSourceSettingSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'点击切换漫画首页来源（热辣 / 拷贝）'**
+  String get homeSourceSettingSubtitle;
 
   /// No description provided for @switchToHotSource.
   ///
@@ -870,6 +1158,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'热门搜索'**
   String get hotSearchTitle;
+
+  /// No description provided for @randomRecommendTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'随机推荐'**
+  String get randomRecommendTitle;
+
+  /// No description provided for @randomRecommendSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'从热门前 500 名随机挑选'**
+  String get randomRecommendSubtitle;
+
+  /// No description provided for @searchKeyboardHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'↑↓←→ 选择 · Enter 打开 · Esc 返回 · Ctrl+F 搜索'**
+  String get searchKeyboardHint;
 
   /// No description provided for @allTagsTitle.
   ///
@@ -4266,6 +4572,18 @@ abstract class AppLocalizations {
   /// **'首页单独显示'**
   String get readerDoublePageCoverAlone;
 
+  /// No description provided for @readerSplitWideSpreads.
+  ///
+  /// In zh, this message translates to:
+  /// **'双页图按单页显示'**
+  String get readerSplitWideSpreads;
+
+  /// No description provided for @readerSplitWideSpreadsDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'单页翻页时把整张双页跨页图拆成两页显示：右半为第一页，左半为第二页；双页模式仍并排显示'**
+  String get readerSplitWideSpreadsDesc;
+
   /// No description provided for @readerLongPressZoom.
   ///
   /// In zh, this message translates to:
@@ -4481,6 +4799,84 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'保存'**
   String get readerUpscaleServerSave;
+
+  /// No description provided for @readerUpscaleServerLan.
+  ///
+  /// In zh, this message translates to:
+  /// **'局域网服务器地址'**
+  String get readerUpscaleServerLan;
+
+  /// No description provided for @readerUpscaleServerLanHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如 http://192.168.1.10:8765（同一 Wi-Fi 优先）'**
+  String get readerUpscaleServerLanHint;
+
+  /// No description provided for @readerUpscaleServerRemote.
+  ///
+  /// In zh, this message translates to:
+  /// **'远程/Tailscale 服务器地址'**
+  String get readerUpscaleServerRemote;
+
+  /// No description provided for @readerUpscaleServerRemoteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如 http://100.x.x.x:8765（外出时自动切换）'**
+  String get readerUpscaleServerRemoteHint;
+
+  /// No description provided for @readerUpscaleServerAutoSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'按网络自动切换'**
+  String get readerUpscaleServerAutoSwitch;
+
+  /// No description provided for @readerUpscaleServerAutoSwitchDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'局域网地址可用时优先使用，失败后自动切换到远程/Tailscale 地址'**
+  String get readerUpscaleServerAutoSwitchDesc;
+
+  /// No description provided for @readerUpscaleModeLan.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前已连接：局域网'**
+  String get readerUpscaleModeLan;
+
+  /// No description provided for @readerUpscaleModeRemote.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前已连接：远程/Tailscale'**
+  String get readerUpscaleModeRemote;
+
+  /// No description provided for @readerUpscaleModeUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前连接：未检测/未连接'**
+  String get readerUpscaleModeUnknown;
+
+  /// No description provided for @readerUpscaleDetectNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即检测切换'**
+  String get readerUpscaleDetectNow;
+
+  /// No description provided for @readerUpscaleActiveAddress.
+  ///
+  /// In zh, this message translates to:
+  /// **'当前地址：{url}'**
+  String readerUpscaleActiveAddress(String url);
+
+  /// No description provided for @readerAutoCropMargins.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动裁白边黑边'**
+  String get readerAutoCropMargins;
+
+  /// No description provided for @readerAutoCropMarginsDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动识别扫描页四周的白边与黑边，按手机屏幕可容纳范围裁剪并保留少量边距'**
+  String get readerAutoCropMarginsDesc;
 
   /// No description provided for @offButton.
   ///
@@ -7232,7 +7628,7 @@ abstract class AppLocalizations {
   /// No description provided for @epubImportBook.
   ///
   /// In zh, this message translates to:
-  /// **'导入 EPUB'**
+  /// **'导入 EPUB/漫画'**
   String get epubImportBook;
 
   /// No description provided for @epubImportMode.
@@ -7330,6 +7726,180 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正在导入 EPUB（{current}/{total}）…'**
   String epubImportBatchProgress(int current, int total);
+
+  /// No description provided for @importMenuTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入漫画'**
+  String get importMenuTitle;
+
+  /// No description provided for @importButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入'**
+  String get importButton;
+
+  /// No description provided for @importFilesSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择 EPUB、ZIP 或 CBZ 文件'**
+  String get importFilesSubtitle;
+
+  /// No description provided for @comicFolderImport.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入漫画文件夹'**
+  String get comicFolderImport;
+
+  /// No description provided for @comicFolderImportSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'选择文件夹，自动读取子文件夹、ZIP 或图片'**
+  String get comicFolderImportSubtitle;
+
+  /// No description provided for @lastReadPosition.
+  ///
+  /// In zh, this message translates to:
+  /// **'上次阅读位置'**
+  String get lastReadPosition;
+
+  /// No description provided for @lastReadNoRecord.
+  ///
+  /// In zh, this message translates to:
+  /// **'还没有阅读记录'**
+  String get lastReadNoRecord;
+
+  /// No description provided for @comicFolderRefresh.
+  ///
+  /// In zh, this message translates to:
+  /// **'刷新文件夹'**
+  String get comicFolderRefresh;
+
+  /// No description provided for @comicFolderDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除文件夹'**
+  String get comicFolderDelete;
+
+  /// No description provided for @comicFolderDeleteTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除漫画文件夹'**
+  String get comicFolderDeleteTitle;
+
+  /// No description provided for @comicFolderDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'将从本地漫画中移除“{name}”及其应用内记录，不会删除原文件夹中的漫画文件。'**
+  String comicFolderDeleteConfirm(String name);
+
+  /// No description provided for @comicFolderDeleteSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除“{name}”分组'**
+  String comicFolderDeleteSuccess(String name);
+
+  /// No description provided for @comicFolderRefreshing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在刷新文件夹…'**
+  String get comicFolderRefreshing;
+
+  /// No description provided for @comicFolderRefreshSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刷新，共 {count} 部漫画'**
+  String comicFolderRefreshSuccess(int count);
+
+  /// No description provided for @comicFolderComicCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 部'**
+  String comicFolderComicCount(int count);
+
+  /// No description provided for @comicFolderScanning.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在扫描漫画文件夹…'**
+  String get comicFolderScanning;
+
+  /// No description provided for @comicFolderImportProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在导入漫画（{current}/{total}）…'**
+  String comicFolderImportProgress(int current, int total);
+
+  /// No description provided for @comicFolderNoZips.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选文件夹内没有找到 ZIP/CBZ 或图片漫画'**
+  String get comicFolderNoZips;
+
+  /// No description provided for @comicFolderNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'所选文件夹不存在或无法读取'**
+  String get comicFolderNotFound;
+
+  /// No description provided for @comicFolderImportFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入漫画文件夹失败：{reason}'**
+  String comicFolderImportFailed(String reason);
+
+  /// No description provided for @comicFolderImportPartial.
+  ///
+  /// In zh, this message translates to:
+  /// **'已处理 {total} 部漫画，{failed} 部导入失败'**
+  String comicFolderImportPartial(int total, int failed);
+
+  /// No description provided for @comicZipImporting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在导入漫画…'**
+  String get comicZipImporting;
+
+  /// No description provided for @comicZipImportBatchProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在导入漫画（{current}/{total}）…'**
+  String comicZipImportBatchProgress(int current, int total);
+
+  /// No description provided for @comicZipImportSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导入 {count} 部漫画到本地漫画'**
+  String comicZipImportSuccess(int count);
+
+  /// No description provided for @comicZipEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'压缩包内没有可读取的漫画图片'**
+  String get comicZipEmpty;
+
+  /// No description provided for @comicZipCorrupted.
+  ///
+  /// In zh, this message translates to:
+  /// **'ZIP 压缩包已损坏或格式不支持'**
+  String get comicZipCorrupted;
+
+  /// No description provided for @comicZipTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'压缩包过大，无法导入'**
+  String get comicZipTooLarge;
+
+  /// No description provided for @comicZipIoError.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法写入本地漫画目录'**
+  String get comicZipIoError;
+
+  /// No description provided for @localZipComicSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地导入'**
+  String get localZipComicSubtitle;
 
   /// No description provided for @epubImportBatchFailure.
   ///
@@ -7454,7 +8024,7 @@ abstract class AppLocalizations {
   /// No description provided for @epubUnsupportedFile.
   ///
   /// In zh, this message translates to:
-  /// **'请选择 .epub 文件。'**
+  /// **'请选择 .epub、.zip 或 .cbz 文件。'**
   String get epubUnsupportedFile;
 
   /// No description provided for @epubErrorDrm.
@@ -8494,6 +9064,600 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已复制'**
   String get accountViewCopiedToast;
+
+  /// No description provided for @sourceManagerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'漫画源管理'**
+  String get sourceManagerTitle;
+
+  /// No description provided for @sourceManagerSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置热辣/拷贝，可导入自定义源配置'**
+  String get sourceManagerSubtitle;
+
+  /// No description provided for @sourceManagerBuiltIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置源'**
+  String get sourceManagerBuiltIn;
+
+  /// No description provided for @sourceManagerCustom.
+  ///
+  /// In zh, this message translates to:
+  /// **'自定义源'**
+  String get sourceManagerCustom;
+
+  /// No description provided for @sourceManagerImportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入自定义漫画源'**
+  String get sourceManagerImportTitle;
+
+  /// No description provided for @sourceManagerImportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'粘贴 JSON 源配置'**
+  String get sourceManagerImportHint;
+
+  /// No description provided for @sourceManagerConfigFormatHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'配置格式：format / id / displayName / apiHosts / imageHosts / endpoints'**
+  String get sourceManagerConfigFormatHint;
+
+  /// No description provided for @sourceManagerImportAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入'**
+  String get sourceManagerImportAction;
+
+  /// No description provided for @sourceManagerCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消'**
+  String get sourceManagerCancel;
+
+  /// No description provided for @sourceManagerDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除'**
+  String get sourceManagerDelete;
+
+  /// No description provided for @sourceManagerDeleteConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'删除自定义源？'**
+  String get sourceManagerDeleteConfirmTitle;
+
+  /// No description provided for @sourceManagerDeleteConfirmBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'将删除自定义源「{name}」。'**
+  String sourceManagerDeleteConfirmBody(String name);
+
+  /// No description provided for @sourceManagerEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无自定义源'**
+  String get sourceManagerEmpty;
+
+  /// No description provided for @sourceManagerEmptyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入 JSON 源配置后，会注册到源列表中。'**
+  String get sourceManagerEmptyHint;
+
+  /// No description provided for @sourceManagerImportSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已导入：{name}'**
+  String sourceManagerImportSuccess(String name);
+
+  /// No description provided for @sourceManagerImportFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'导入失败：{error}'**
+  String sourceManagerImportFailed(String error);
+
+  /// No description provided for @sourceManagerDeleteSuccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'已删除：{name}'**
+  String sourceManagerDeleteSuccess(String name);
+
+  /// No description provided for @sourceManagerReadOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'内置'**
+  String get sourceManagerReadOnly;
+
+  /// No description provided for @themeColorRadish.
+  ///
+  /// In zh, this message translates to:
+  /// **'萝卜粉'**
+  String get themeColorRadish;
+
+  /// No description provided for @popularRankingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'漫画热度排行'**
+  String get popularRankingTitle;
+
+  /// No description provided for @recentUpdatesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近更新'**
+  String get recentUpdatesTitle;
+
+  /// No description provided for @popularRankingSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'全站阅读热度榜'**
+  String get popularRankingSubtitle;
+
+  /// No description provided for @recentUpdatesSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近更新的作品'**
+  String get recentUpdatesSubtitle;
+
+  /// No description provided for @upscaleManagerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分管理器'**
+  String get upscaleManagerTitle;
+
+  /// No description provided for @upscaleManagerSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows · 本地超分服务 · 模型与显卡运行依赖'**
+  String get upscaleManagerSubtitle;
+
+  /// No description provided for @upscaleManagerRealtimeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'启用实时超分'**
+  String get upscaleManagerRealtimeTitle;
+
+  /// No description provided for @upscaleManagerRealtimeDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'切换开关会写入 LUOBO Read 的实时超分设置；关闭时同时停止超分服务。'**
+  String get upscaleManagerRealtimeDesc;
+
+  /// No description provided for @upscaleManagerEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启'**
+  String get upscaleManagerEnabled;
+
+  /// No description provided for @upscaleManagerDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已关闭'**
+  String get upscaleManagerDisabled;
+
+  /// No description provided for @upscaleManagerServiceTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'服务与阅读'**
+  String get upscaleManagerServiceTitle;
+
+  /// No description provided for @upscaleManagerStartServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动超分服务'**
+  String get upscaleManagerStartServer;
+
+  /// No description provided for @upscaleManagerStopServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止超分服务'**
+  String get upscaleManagerStopServer;
+
+  /// No description provided for @upscaleManagerOpenTestPage.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开测试页'**
+  String get upscaleManagerOpenTestPage;
+
+  /// No description provided for @upscaleManagerOpenModelsDir.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开模型目录'**
+  String get upscaleManagerOpenModelsDir;
+
+  /// No description provided for @upscaleManagerServerRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分服务：运行中（http://127.0.0.1:8765/）'**
+  String get upscaleManagerServerRunning;
+
+  /// No description provided for @upscaleManagerServerStopped.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分服务：未运行'**
+  String get upscaleManagerServerStopped;
+
+  /// No description provided for @upscaleManagerPythonChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'Python：检测中...'**
+  String get upscaleManagerPythonChecking;
+
+  /// No description provided for @upscaleManagerPythonFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'Python：{path}'**
+  String upscaleManagerPythonFound(String path);
+
+  /// No description provided for @upscaleManagerPythonMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'Python：未找到（请点击“安装 Python”）'**
+  String get upscaleManagerPythonMissing;
+
+  /// No description provided for @upscaleManagerEnvTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'环境、模型与显卡依赖'**
+  String get upscaleManagerEnvTitle;
+
+  /// No description provided for @upscaleManagerInstallRuntime.
+  ///
+  /// In zh, this message translates to:
+  /// **'检测显卡并安装运行依赖'**
+  String get upscaleManagerInstallRuntime;
+
+  /// No description provided for @upscaleManagerSetupModels.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装依赖 / 校验模型'**
+  String get upscaleManagerSetupModels;
+
+  /// No description provided for @upscaleManagerInstallPython.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装 Python（如缺失）'**
+  String get upscaleManagerInstallPython;
+
+  /// No description provided for @upscaleManagerCleanup.
+  ///
+  /// In zh, this message translates to:
+  /// **'清理无用文件'**
+  String get upscaleManagerCleanup;
+
+  /// No description provided for @upscaleManagerCheckEnv.
+  ///
+  /// In zh, this message translates to:
+  /// **'环境检查'**
+  String get upscaleManagerCheckEnv;
+
+  /// No description provided for @upscaleManagerGpuChecking.
+  ///
+  /// In zh, this message translates to:
+  /// **'显卡：检测中...'**
+  String get upscaleManagerGpuChecking;
+
+  /// No description provided for @upscaleManagerGpuNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'显卡：未检测到'**
+  String get upscaleManagerGpuNotFound;
+
+  /// No description provided for @upscaleManagerGpuNvidia.
+  ///
+  /// In zh, this message translates to:
+  /// **'显卡：{name}（NVIDIA，CUDA 后端）'**
+  String upscaleManagerGpuNvidia(String name);
+
+  /// No description provided for @upscaleManagerGpuAmd.
+  ///
+  /// In zh, this message translates to:
+  /// **'显卡：{name}（AMD，已内置 DirectML 运行时）'**
+  String upscaleManagerGpuAmd(String name);
+
+  /// No description provided for @upscaleManagerGpuOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'显卡：{name}（使用 DirectML / TensorRT 自动选择）'**
+  String upscaleManagerGpuOther(String name);
+
+  /// No description provided for @upscaleManagerLogTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'运行日志'**
+  String get upscaleManagerLogTitle;
+
+  /// No description provided for @upscaleManagerClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空'**
+  String get upscaleManagerClear;
+
+  /// No description provided for @upscaleManagerLoadServerLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'载入服务日志'**
+  String get upscaleManagerLoadServerLog;
+
+  /// No description provided for @upscaleManagerNoPythonTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到 Python'**
+  String get upscaleManagerNoPythonTitle;
+
+  /// No description provided for @upscaleManagerNoPythonContent.
+  ///
+  /// In zh, this message translates to:
+  /// **'请先点击“安装 Python（如缺失）”，或自行安装 Python 3.10+。'**
+  String get upscaleManagerNoPythonContent;
+
+  /// No description provided for @upscaleManagerPythonExists.
+  ///
+  /// In zh, this message translates to:
+  /// **'已安装 Python：{path}'**
+  String upscaleManagerPythonExists(String path);
+
+  /// No description provided for @upscaleManagerInstallingPython.
+  ///
+  /// In zh, this message translates to:
+  /// **'通过 winget 安装 Python 3.12（可能需要几分钟）...'**
+  String get upscaleManagerInstallingPython;
+
+  /// No description provided for @upscaleManagerPythonInstallFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'自动安装未成功（退出码 {code}），可手动安装：https://www.python.org/downloads/windows/'**
+  String upscaleManagerPythonInstallFailed(int code);
+
+  /// No description provided for @upscaleManagerWingetMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'未找到 winget，无法自动安装 Python。'**
+  String get upscaleManagerWingetMissing;
+
+  /// No description provided for @upscaleManagerServerAlreadyRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分服务已经在运行：http://127.0.0.1:8765/'**
+  String get upscaleManagerServerAlreadyRunning;
+
+  /// No description provided for @upscaleManagerServerStarting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在启动超分服务（端口 8765），首次加载模型需要数秒...'**
+  String get upscaleManagerServerStarting;
+
+  /// No description provided for @upscaleManagerServerStarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分服务已启动：http://127.0.0.1:8765/'**
+  String get upscaleManagerServerStarted;
+
+  /// No description provided for @upscaleManagerEngineReleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'已释放应用内 DirectML 超分引擎，避免与本地超分服务同时占用显存。'**
+  String get upscaleManagerEngineReleased;
+
+  /// No description provided for @upscaleManagerSingleEngineNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'电脑端阅读与手机端共用此超分服务，只保留一个 DirectML 超分引擎。'**
+  String get upscaleManagerSingleEngineNote;
+
+  /// No description provided for @upscaleManagerServerStartTimeout.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分服务启动超时，请查看服务日志。'**
+  String get upscaleManagerServerStartTimeout;
+
+  /// No description provided for @upscaleManagerServerStoppedLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'已停止超分服务（PID {pid}）。'**
+  String upscaleManagerServerStoppedLog(int pid);
+
+  /// No description provided for @upscaleManagerServerStopFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止超分服务失败：{error}'**
+  String upscaleManagerServerStopFailed(String error);
+
+  /// No description provided for @upscaleManagerServerNotRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分服务当前未运行。'**
+  String get upscaleManagerServerNotRunning;
+
+  /// No description provided for @upscaleManagerStartFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'启动超分服务失败：{error}'**
+  String upscaleManagerStartFailed(String error);
+
+  /// No description provided for @upscaleManagerNoInference.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到 inference 目录（缺少 aji.dll）。'**
+  String get upscaleManagerNoInference;
+
+  /// No description provided for @upscaleManagerNoServerScript.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到超分服务脚本：server/server.py'**
+  String get upscaleManagerNoServerScript;
+
+  /// No description provided for @upscaleManagerUpscaleOnLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'已开启实时超分（已写入 LUOBO Read 设置）。'**
+  String get upscaleManagerUpscaleOnLog;
+
+  /// No description provided for @upscaleManagerUpscaleOffLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'已关闭实时超分（已写入 LUOBO Read 设置）。'**
+  String get upscaleManagerUpscaleOffLog;
+
+  /// No description provided for @upscaleManagerStoppingServer.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在同时停止超分服务...'**
+  String get upscaleManagerStoppingServer;
+
+  /// No description provided for @upscaleManagerTaskDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label} 完成'**
+  String upscaleManagerTaskDone(String label);
+
+  /// No description provided for @upscaleManagerTaskExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label} 结束（退出码 {code}）'**
+  String upscaleManagerTaskExit(String label, int code);
+
+  /// No description provided for @upscaleManagerTaskStartFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'{label} 启动失败：{error}'**
+  String upscaleManagerTaskStartFailed(String label, String error);
+
+  /// No description provided for @upscaleManagerAutoCleanup.
+  ///
+  /// In zh, this message translates to:
+  /// **'安装完成，自动检测并清理当前显卡用不到的文件...'**
+  String get upscaleManagerAutoCleanup;
+
+  /// No description provided for @upscaleManagerReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分管理器已就绪。目录：{path}'**
+  String upscaleManagerReady(String path);
+
+  /// No description provided for @upscaleManagerNoServerLog.
+  ///
+  /// In zh, this message translates to:
+  /// **'暂无服务日志。'**
+  String get upscaleManagerNoServerLog;
+
+  /// No description provided for @upscaleManagerServerLogLoaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已载入服务日志。'**
+  String get upscaleManagerServerLogLoaded;
+
+  /// No description provided for @upscaleManagerTestPageFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'打开测试页失败：{error}'**
+  String upscaleManagerTestPageFailed(String error);
+
+  /// No description provided for @upscaleManagerWindowsOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'超分管理器仅支持 Windows 桌面端。'**
+  String get upscaleManagerWindowsOnly;
+
+  /// No description provided for @upscaleManagerModelsPath.
+  ///
+  /// In zh, this message translates to:
+  /// **'模型目录：{path}'**
+  String upscaleManagerModelsPath(String path);
+
+  /// No description provided for @userGuideTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用说明'**
+  String get userGuideTitle;
+
+  /// No description provided for @userGuideSubtitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'LUOBO Read 快速指南'**
+  String get userGuideSubtitle;
+
+  /// No description provided for @userGuideIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'欢迎使用 LUOBO Read。本指南会带你快速了解漫画与轻小说阅读、桌面端快捷键、手机连接电脑书库以及 AI 实时超分。'**
+  String get userGuideIntro;
+
+  /// No description provided for @userGuideQuickStartTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'快速上手'**
+  String get userGuideQuickStartTitle;
+
+  /// No description provided for @userGuideQuickStartBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'• 首页可浏览拷贝漫画与热辣漫画，使用搜索框按名称查找作品。\n• 收藏喜欢的作品后，可在「书架」中随时打开；「最近阅读」会记录阅读进度，点击即可继续。\n• 本地漫画与 EPUB 轻小说可从书库导入，也支持通过系统分享或文件打开方式直接导入应用。\n• Windows 与 Android 双端可用，界面会按屏幕宽度自动适配。'**
+  String get userGuideQuickStartBody;
+
+  /// No description provided for @userGuideDesktopTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'桌面端操作'**
+  String get userGuideDesktopTitle;
+
+  /// No description provided for @userGuideDesktopBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'• 全局返回：按 Esc、Alt+← 或鼠标侧键。\n• 阅读器翻页：方向键、Space（下一页）、Shift+Space（上一页）或鼠标滚轮。\n• 阅读器工具栏：按 F 或 M 键开关。\n• 列表支持鼠标拖拽滚动，PC 宽屏下页面内容会自动居中显示。'**
+  String get userGuideDesktopBody;
+
+  /// No description provided for @userGuideRemoteLibraryTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'手机连接电脑书库'**
+  String get userGuideRemoteLibraryTitle;
+
+  /// No description provided for @userGuideRemoteLibraryBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'• 电脑端启动后会自动开启书库服务（默认端口 8766），手机与电脑在同一局域网时即可访问。\n• 在电脑端查看书库访问地址与令牌；在手机端填写「局域网地址」与「远程地址（如 Tailscale）」，并开启「按网络自动切换」。\n• 在家优先使用局域网地址（如 http://192.168.x.x:8766/t/令牌），外出自动切换到 Tailscale 地址（如 http://100.x.x.x:8766/t/令牌），已导入的电脑书库漫画无需重新导入。\n• 如手机无法连接，请确认电脑防火墙已放行 8766 端口，且手机与电脑处于同一局域网或均已连接 Tailscale。'**
+  String get userGuideRemoteLibraryBody;
+
+  /// No description provided for @userGuideUpscaleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'AI 实时超分'**
+  String get userGuideUpscaleTitle;
+
+  /// No description provided for @userGuideUpscaleBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'• Windows 端提供 DirectML（AMD / Intel / NVIDIA 全显卡通用）与 NVIDIA（CUDA / TensorRT 加速）两个版本，请按显卡选择对应的安装包。\n• 超分模型位于程序目录的 models 文件夹，请勿删除；超分管理器（超分服务）默认使用 8765 端口。\n• 超分模型来源于开源项目 the-database/MangaJaNai：https://github.com/the-database/MangaJaNai\n• 手机端可填写超分的局域网地址与远程地址，并启用自动切换，网络策略与电脑书库一致。\n• 首次运行超分需要加载模型，耗时略长，后续会明显加快。'**
+  String get userGuideUpscaleBody;
+
+  /// No description provided for @userGuideFaqTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'常见问题与反馈'**
+  String get userGuideFaqTitle;
+
+  /// No description provided for @userGuideFaqBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'• 无法连接电脑服务：检查防火墙是否放行 8765（超分）与 8766（书库）端口，并确认地址与令牌填写正确。\n• 模型缺失：请勿删除 models 目录，可从安装包重新覆盖该目录。\n• 开源许可：本项目基于 Kira（MIT）并保留其版权声明，第三方依赖许可可在「关于 - 开源许可」中查看。\n• 源代码：https://github.com/Kirin0-ay/LUOBO_Readzzz\n• 问题反馈：https://github.com/Kirin0-ay/LUOBO_Readzzz/issues'**
+  String get userGuideFaqBody;
+
+  /// No description provided for @userGuideStartButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已了解，开始使用'**
+  String get userGuideStartButton;
+
+  /// No description provided for @userGuideBackButton.
+  ///
+  /// In zh, this message translates to:
+  /// **'返回'**
+  String get userGuideBackButton;
 }
 
 class _AppLocalizationsDelegate

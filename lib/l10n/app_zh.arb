@@ -18,6 +18,82 @@
   "browseHistoryUpdatedAt": "更新于 {time}",
   "@browseHistoryUpdatedAt": {"placeholders": {"time": {"type": "String"}}},
   "comicTabLabel": "漫画",
+  "bookshelfFavoriteTab": "收藏",
+  "bookshelfFavoriteEmptyTitle": "还没有收藏漫画",
+  "bookshelfFavoriteEmptySubtitle": "在漫画或轻小说详情页点击“收藏”后会显示在这里",
+  "bookshelfFavoriteNovelEmptyTitle": "还没有收藏轻小说",
+  "remoteLibraryTitle": "电脑书库",
+  "remoteLibraryDesktopEntryTitle": "手机访问电脑书库",
+  "remoteLibraryDesktopEntryRunning": "服务运行中，点击查看连接地址",
+  "remoteLibraryDesktopEntryStopped": "服务未启动，点击开启",
+  "remoteLibraryAddressTitle": "连接地址",
+  "remoteLibraryAddressHint": "在手机端 LUOBO Read 的“本地 → 电脑书库”中填写下面的地址。同一 Wi-Fi 用局域网地址；外网可先连接 Tailscale。",
+  "remoteLibraryNoAddress": "未检测到可用的局域网地址，请先连接 Wi-Fi 或 Tailscale",
+  "remoteLibraryCopy": "复制",
+  "remoteLibraryCopied": "已复制连接地址",
+  "remoteLibraryStart": "启动服务",
+  "remoteLibraryStop": "停止服务",
+  "remoteLibraryClose": "关闭",
+  "remoteLibraryStartFailed": "启动电脑书库服务失败：{reason}",
+  "@remoteLibraryStartFailed": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "remoteLibraryUrlLabel": "电脑地址",
+  "remoteLibraryUrlHint": "例如 http://192.168.1.5:8766/t/xxxx",
+  "remoteLibraryLanUrlLabel": "局域网地址",
+  "remoteLibraryRemoteUrlLabel": "远程/Tailscale 地址",
+  "remoteLibraryRemoteUrlHint": "例如 http://100.x.x.x:8766/t/xxxx",
+  "remoteLibraryAutoSwitch": "按网络自动切换",
+  "remoteLibraryAutoSwitchDesc": "同一 Wi-Fi 优先使用局域网地址，外出时自动切换到远程/Tailscale 地址",
+  "remoteLibraryModeLan": "当前已连接：局域网",
+  "remoteLibraryModeRemote": "当前已连接：远程/Tailscale",
+  "remoteLibraryModeUnknown": "当前连接：未检测",
+  "remoteLibraryDetectNow": "立即重新检测",
+  "remoteLibraryConnect": "连接",
+  "remoteLibraryDisconnect": "断开连接",
+  "remoteLibraryRefresh": "刷新",
+  "remoteLibraryEditAddress": "修改地址",
+  "remoteLibrarySetupHint": "在电脑端 LUOBO Read 的“本地 → 手机访问电脑书库”中复制连接地址并填写到这里",
+  "remoteLibraryEmptyTitle": "电脑书库里没有漫画",
+  "remoteLibraryEmptySubtitle": "请先在电脑端 LUOBO Read 导入或下载本地漫画",
+  "remoteLibraryChapterCount": "{count} 话",
+  "@remoteLibraryChapterCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "remoteLibraryLoadingComic": "正在准备章节…",
+  "remoteLibrarySyncFailed": "读取电脑漫画失败：{reason}",
+  "@remoteLibrarySyncFailed": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "remoteLibraryConnectFailed": "连接电脑书库失败：{reason}",
+  "@remoteLibraryConnectFailed": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "remoteLibraryNoChapters": "这部漫画在电脑上没有可阅读的章节",
+  "comicFavoriteAdded": "已收藏",
+  "comicFavoriteUpdateBadge": "更新",
+  "comicFavoriteProgress": "{read}/{total}话",
+  "@comicFavoriteProgress": {
+    "placeholders": {
+      "read": {},
+      "total": {}
+    }
+  },
+  "comicFavoriteProgressRead": "{read}话",
+  "@comicFavoriteProgressRead": {
+    "placeholders": {
+      "read": {}
+    }
+  },
+  "comicFavoriteRemoved": "已取消收藏",
   "novelTitle": "轻小说",
   "novelDownloadUnavailable": "该卷未下载或本地文件已损坏，请前往下载中心重新下载。",
   "cacheCategoryNovelHistory": "轻小说阅读记录",
@@ -56,6 +132,7 @@
   "rankingNoAuthorWorks": "暂无作者作品",
   "rankingNoThemeWorks": "暂无主题作品",
   "rankingNoComics": "暂无漫画",
+  "rankingCountryFilter": "国家",
   "moreButton": "更多",
   "dayRank": "日榜",
   "weekRank": "周榜",
@@ -71,6 +148,8 @@
   "switchToCopyHome": "切换到 COPY 首页",
   "homeSourceHot": "热辣",
   "homeSourceCopy": "拷贝",
+  "homeSourceSettingTitle": "首页数据源",
+  "homeSourceSettingSubtitle": "点击切换漫画首页来源（热辣 / 拷贝）",
   "switchToHotSource": "切换到热辣源",
   "switchToCopySource": "切换到拷贝源",
   "localComicsTitle": "本地漫画",
@@ -229,6 +308,9 @@
   },
   "searchClearTooltip": "清空搜索内容",
   "hotSearchTitle": "热门搜索",
+  "randomRecommendTitle": "随机推荐",
+  "randomRecommendSubtitle": "从热门前 500 名随机挑选",
+  "searchKeyboardHint": "↑↓←→ 选择 · Enter 打开 · Esc 返回 · Ctrl+F 搜索",
   "allTagsTitle": "全部标签",
   "tagsExpandAll": "展开",
   "tagsCollapseAll": "收起",
@@ -1433,6 +1515,8 @@
   "readerInstantPageTurn": "无动画翻页",
   "readerDoublePage": "双页模式",
   "readerDoublePageCoverAlone": "首页单独显示",
+  "readerSplitWideSpreads": "双页图按单页显示",
+  "readerSplitWideSpreadsDesc": "单页翻页时把整张双页跨页图拆成两页显示：右半为第一页，左半为第二页；双页模式仍并排显示",
   "readerLongPressZoom": "长按缩放",
   "readerLongPressZoomDesc": "长按图片放大，按住移动可查看细节，松手恢复",
   "readerLongPressZoomPanSensitivity": "拖动灵敏度",
@@ -1479,6 +1563,20 @@
   "readerUpscaleServer": "超分服务器地址",
   "readerUpscaleServerHint": "如 http://192.168.1.10:8765（手机端填电脑局域网/Tailscale IP，Windows 本机留空）",
   "readerUpscaleServerSave": "保存",
+  "readerUpscaleServerLan": "局域网服务器地址",
+  "readerUpscaleServerLanHint": "例如 http://192.168.1.10:8765（同一 Wi-Fi 优先）",
+  "readerUpscaleServerRemote": "远程/Tailscale 服务器地址",
+  "readerUpscaleServerRemoteHint": "例如 http://100.x.x.x:8765（外出时自动切换）",
+  "readerUpscaleServerAutoSwitch": "按网络自动切换",
+  "readerUpscaleServerAutoSwitchDesc": "局域网地址可用时优先使用，失败后自动切换到远程/Tailscale 地址",
+  "readerUpscaleModeLan": "当前已连接：局域网",
+  "readerUpscaleModeRemote": "当前已连接：远程/Tailscale",
+  "readerUpscaleModeUnknown": "当前连接：未检测/未连接",
+  "readerUpscaleDetectNow": "立即检测切换",
+  "readerUpscaleActiveAddress": "当前地址：{url}",
+  "@readerUpscaleActiveAddress": {"placeholders": {"url": {"type": "String"}}},
+  "readerAutoCropMargins": "自动裁白边黑边",
+  "readerAutoCropMarginsDesc": "自动识别扫描页四周的白边与黑边，按手机屏幕可容纳范围裁剪并保留少量边距",
   "offButton": "关闭",
   "readerTimes": "{count} 次",
   "@readerTimes": {
@@ -2510,7 +2608,7 @@
     "placeholders": {"number": {"type": "String"}}
   },
   "epubEmptyLibrary": "还没有导入 EPUB",
-  "epubImportBook": "导入 EPUB",
+  "epubImportBook": "导入 EPUB/漫画",
   "epubImportMode": "导入方式",
   "epubImportCopy": "复制",
   "epubImportCopyDetail": "在应用内保存副本，不依赖原文件。",
@@ -2532,6 +2630,107 @@
   "@epubImportBatchProgress": {
     "placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}
   },
+  "importMenuTitle": "导入漫画",
+  "importButton": "导入",
+  "importFilesSubtitle": "选择 EPUB、ZIP 或 CBZ 文件",
+  "comicFolderImport": "导入漫画文件夹",
+  "comicFolderImportSubtitle": "选择文件夹，自动读取子文件夹、ZIP 或图片",
+  "lastReadPosition": "上次阅读位置",
+  "lastReadNoRecord": "还没有阅读记录",
+  "comicFolderRefresh": "刷新文件夹",
+  "comicFolderDelete": "删除文件夹",
+  "comicFolderDeleteTitle": "删除漫画文件夹",
+  "comicFolderDeleteConfirm": "将从本地漫画中移除“{name}”及其应用内记录，不会删除原文件夹中的漫画文件。",
+  "@comicFolderDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "comicFolderDeleteSuccess": "已移除“{name}”分组",
+  "@comicFolderDeleteSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "comicFolderRefreshing": "正在刷新文件夹…",
+  "comicFolderRefreshSuccess": "已刷新，共 {count} 部漫画",
+  "@comicFolderRefreshSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "comicFolderComicCount": "{count} 部",
+  "@comicFolderComicCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "comicFolderScanning": "正在扫描漫画文件夹…",
+  "comicFolderImportProgress": "正在导入漫画（{current}/{total}）…",
+  "@comicFolderImportProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "comicFolderNoZips": "所选文件夹内没有找到 ZIP/CBZ 或图片漫画",
+  "comicFolderNotFound": "所选文件夹不存在或无法读取",
+  "comicFolderImportFailed": "导入漫画文件夹失败：{reason}",
+  "@comicFolderImportFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "comicFolderImportPartial": "已处理 {total} 部漫画，{failed} 部导入失败",
+  "@comicFolderImportPartial": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "comicZipImporting": "正在导入漫画…",
+  "comicZipImportBatchProgress": "正在导入漫画（{current}/{total}）…",
+  "@comicZipImportBatchProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "comicZipImportSuccess": "已导入 {count} 部漫画到本地漫画",
+  "@comicZipImportSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "comicZipEmpty": "压缩包内没有可读取的漫画图片",
+  "comicZipCorrupted": "ZIP 压缩包已损坏或格式不支持",
+  "comicZipTooLarge": "压缩包过大，无法导入",
+  "comicZipIoError": "无法写入本地漫画目录",
+  "localZipComicSubtitle": "本地导入",
   "epubImportBatchFailure": "已处理 {total} 个文件，{failed} 个导入失败",
   "@epubImportBatchFailure": {
     "placeholders": {"total": {"type": "int"}, "failed": {"type": "int"}}
@@ -2599,7 +2798,7 @@
     "placeholders": {"percent": {"type": "String"}}
   },
   "epubSourceFileUnavailable": "无法读取所选文件，请选择可访问的本地 EPUB 文件。",
-  "epubUnsupportedFile": "请选择 .epub 文件。",
+  "epubUnsupportedFile": "请选择 .epub、.zip 或 .cbz 文件。",
   "epubErrorDrm": "此 EPUB 受 DRM 保护，无法导入或阅读。",
   "epubErrorTooLarge": "此 EPUB 或其中的内容超过大小限制。",
   "epubErrorCorrupted": "EPUB 格式无效或文件已损坏。",
@@ -2894,5 +3093,148 @@
   "accountViewPasswordLabel": "密码",
   "accountViewPasswordUnavailable": "未保存密码（该账号未勾选「记住账号」或使用令牌登录）",
   "accountViewTokenLabel": "令牌 (Token)",
-  "accountViewCopiedToast": "已复制"
+  "accountViewCopiedToast": "已复制",
+  "sourceManagerTitle": "漫画源管理",
+  "sourceManagerSubtitle": "内置热辣/拷贝，可导入自定义源配置",
+  "sourceManagerBuiltIn": "内置源",
+  "sourceManagerCustom": "自定义源",
+  "sourceManagerImportTitle": "导入自定义漫画源",
+  "sourceManagerImportHint": "粘贴 JSON 源配置",
+  "sourceManagerConfigFormatHint": "配置格式：format / id / displayName / apiHosts / imageHosts / endpoints",
+  "sourceManagerImportAction": "导入",
+  "sourceManagerCancel": "取消",
+  "sourceManagerDelete": "删除",
+  "sourceManagerDeleteConfirmTitle": "删除自定义源？",
+  "sourceManagerDeleteConfirmBody": "将删除自定义源「{name}」。",
+  "@sourceManagerDeleteConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceManagerEmpty": "暂无自定义源",
+  "sourceManagerEmptyHint": "导入 JSON 源配置后，会注册到源列表中。",
+  "sourceManagerImportSuccess": "已导入：{name}",
+  "@sourceManagerImportSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceManagerImportFailed": "导入失败：{error}",
+  "@sourceManagerImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceManagerDeleteSuccess": "已删除：{name}",
+  "@sourceManagerDeleteSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceManagerReadOnly": "内置",
+  "themeColorRadish": "萝卜粉",
+  "popularRankingTitle": "漫画热度排行",
+  "recentUpdatesTitle": "最近更新",
+  "popularRankingSubtitle": "全站阅读热度榜",
+  "recentUpdatesSubtitle": "最近更新的作品",
+  "upscaleManagerTitle": "超分管理器",
+  "upscaleManagerSubtitle": "Windows · 本地超分服务 · 模型与显卡运行依赖",
+  "upscaleManagerRealtimeTitle": "启用实时超分",
+  "upscaleManagerRealtimeDesc": "切换开关会写入 LUOBO Read 的实时超分设置；关闭时同时停止超分服务。",
+  "upscaleManagerEnabled": "已开启",
+  "upscaleManagerDisabled": "已关闭",
+  "upscaleManagerServiceTitle": "服务与阅读",
+  "upscaleManagerStartServer": "启动超分服务",
+  "upscaleManagerStopServer": "停止超分服务",
+  "upscaleManagerOpenTestPage": "打开测试页",
+  "upscaleManagerOpenModelsDir": "打开模型目录",
+  "upscaleManagerServerRunning": "超分服务：运行中（http://127.0.0.1:8765/）",
+  "upscaleManagerServerStopped": "超分服务：未运行",
+  "upscaleManagerPythonChecking": "Python：检测中...",
+  "upscaleManagerPythonFound": "Python：{path}",
+  "@upscaleManagerPythonFound": {"placeholders": {"path": {"type": "String"}}},
+  "upscaleManagerPythonMissing": "Python：未找到（请点击“安装 Python”）",
+  "upscaleManagerEnvTitle": "环境、模型与显卡依赖",
+  "upscaleManagerInstallRuntime": "检测显卡并安装运行依赖",
+  "upscaleManagerSetupModels": "安装依赖 / 校验模型",
+  "upscaleManagerInstallPython": "安装 Python（如缺失）",
+  "upscaleManagerCleanup": "清理无用文件",
+  "upscaleManagerCheckEnv": "环境检查",
+  "upscaleManagerGpuChecking": "显卡：检测中...",
+  "upscaleManagerGpuNotFound": "显卡：未检测到",
+  "upscaleManagerGpuNvidia": "显卡：{name}（NVIDIA，CUDA 后端）",
+  "@upscaleManagerGpuNvidia": {"placeholders": {"name": {"type": "String"}}},
+  "upscaleManagerGpuAmd": "显卡：{name}（AMD，已内置 DirectML 运行时）",
+  "@upscaleManagerGpuAmd": {"placeholders": {"name": {"type": "String"}}},
+  "upscaleManagerGpuOther": "显卡：{name}（使用 DirectML / TensorRT 自动选择）",
+  "@upscaleManagerGpuOther": {"placeholders": {"name": {"type": "String"}}},
+  "upscaleManagerLogTitle": "运行日志",
+  "upscaleManagerClear": "清空",
+  "upscaleManagerLoadServerLog": "载入服务日志",
+  "upscaleManagerNoPythonTitle": "未找到 Python",
+  "upscaleManagerNoPythonContent": "请先点击“安装 Python（如缺失）”，或自行安装 Python 3.10+。",
+  "upscaleManagerPythonExists": "已安装 Python：{path}",
+  "@upscaleManagerPythonExists": {"placeholders": {"path": {"type": "String"}}},
+  "upscaleManagerInstallingPython": "通过 winget 安装 Python 3.12（可能需要几分钟）...",
+  "upscaleManagerPythonInstallFailed": "自动安装未成功（退出码 {code}），可手动安装：https://www.python.org/downloads/windows/",
+  "@upscaleManagerPythonInstallFailed": {"placeholders": {"code": {"type": "int"}}},
+  "upscaleManagerWingetMissing": "未找到 winget，无法自动安装 Python。",
+  "upscaleManagerServerAlreadyRunning": "超分服务已经在运行：http://127.0.0.1:8765/",
+  "upscaleManagerServerStarting": "正在启动超分服务（端口 8765），首次加载模型需要数秒...",
+  "upscaleManagerServerStarted": "超分服务已启动：http://127.0.0.1:8765/",
+  "upscaleManagerEngineReleased": "已释放应用内 DirectML 超分引擎，避免与本地超分服务同时占用显存。",
+  "upscaleManagerSingleEngineNote": "电脑端阅读与手机端共用此超分服务，只保留一个 DirectML 超分引擎。",
+  "upscaleManagerServerStartTimeout": "超分服务启动超时，请查看服务日志。",
+  "upscaleManagerServerStoppedLog": "已停止超分服务（PID {pid}）。",
+  "@upscaleManagerServerStoppedLog": {"placeholders": {"pid": {"type": "int"}}},
+  "upscaleManagerServerStopFailed": "停止超分服务失败：{error}",
+  "@upscaleManagerServerStopFailed": {"placeholders": {"error": {"type": "String"}}},
+  "upscaleManagerServerNotRunning": "超分服务当前未运行。",
+  "upscaleManagerStartFailed": "启动超分服务失败：{error}",
+  "@upscaleManagerStartFailed": {"placeholders": {"error": {"type": "String"}}},
+  "upscaleManagerNoInference": "找不到 inference 目录（缺少 aji.dll）。",
+  "upscaleManagerNoServerScript": "找不到超分服务脚本：server/server.py",
+  "upscaleManagerUpscaleOnLog": "已开启实时超分（已写入 LUOBO Read 设置）。",
+  "upscaleManagerUpscaleOffLog": "已关闭实时超分（已写入 LUOBO Read 设置）。",
+  "upscaleManagerStoppingServer": "正在同时停止超分服务...",
+  "upscaleManagerTaskDone": "{label} 完成",
+  "@upscaleManagerTaskDone": {"placeholders": {"label": {"type": "String"}}},
+  "upscaleManagerTaskExit": "{label} 结束（退出码 {code}）",
+  "@upscaleManagerTaskExit": {"placeholders": {"label": {"type": "String"}, "code": {"type": "int"}}},
+  "upscaleManagerTaskStartFailed": "{label} 启动失败：{error}",
+  "@upscaleManagerTaskStartFailed": {"placeholders": {"label": {"type": "String"}, "error": {"type": "String"}}},
+  "upscaleManagerAutoCleanup": "安装完成，自动检测并清理当前显卡用不到的文件...",
+  "upscaleManagerReady": "超分管理器已就绪。目录：{path}",
+  "@upscaleManagerReady": {"placeholders": {"path": {"type": "String"}}},
+  "upscaleManagerNoServerLog": "暂无服务日志。",
+  "upscaleManagerServerLogLoaded": "已载入服务日志。",
+  "upscaleManagerTestPageFailed": "打开测试页失败：{error}",
+  "@upscaleManagerTestPageFailed": {"placeholders": {"error": {"type": "String"}}},
+  "upscaleManagerWindowsOnly": "超分管理器仅支持 Windows 桌面端。",
+  "upscaleManagerModelsPath": "模型目录：{path}",
+  "@upscaleManagerModelsPath": {"placeholders": {"path": {"type": "String"}}},
+  "userGuideTitle": "使用说明",
+  "userGuideSubtitle": "LUOBO Read 快速指南",
+  "userGuideIntro": "欢迎使用 LUOBO Read。本指南会带你快速了解漫画与轻小说阅读、桌面端快捷键、手机连接电脑书库以及 AI 实时超分。",
+  "userGuideQuickStartTitle": "快速上手",
+  "userGuideQuickStartBody": "• 首页可浏览拷贝漫画与热辣漫画，使用搜索框按名称查找作品。\n• 收藏喜欢的作品后，可在「书架」中随时打开；「最近阅读」会记录阅读进度，点击即可继续。\n• 本地漫画与 EPUB 轻小说可从书库导入，也支持通过系统分享或文件打开方式直接导入应用。\n• Windows 与 Android 双端可用，界面会按屏幕宽度自动适配。",
+  "userGuideDesktopTitle": "桌面端操作",
+  "userGuideDesktopBody": "• 全局返回：按 Esc、Alt+← 或鼠标侧键。\n• 阅读器翻页：方向键、Space（下一页）、Shift+Space（上一页）或鼠标滚轮。\n• 阅读器工具栏：按 F 或 M 键开关。\n• 列表支持鼠标拖拽滚动，PC 宽屏下页面内容会自动居中显示。",
+  "userGuideRemoteLibraryTitle": "手机连接电脑书库",
+  "userGuideRemoteLibraryBody": "• 电脑端启动后会自动开启书库服务（默认端口 8766），手机与电脑在同一局域网时即可访问。\n• 在电脑端查看书库访问地址与令牌；在手机端填写「局域网地址」与「远程地址（如 Tailscale）」，并开启「按网络自动切换」。\n• 在家优先使用局域网地址（如 http://192.168.x.x:8766/t/令牌），外出自动切换到 Tailscale 地址（如 http://100.x.x.x:8766/t/令牌），已导入的电脑书库漫画无需重新导入。\n• 如手机无法连接，请确认电脑防火墙已放行 8766 端口，且手机与电脑处于同一局域网或均已连接 Tailscale。",
+  "userGuideUpscaleTitle": "AI 实时超分",
+  "userGuideUpscaleBody": "• Windows 端提供 DirectML（AMD / Intel / NVIDIA 全显卡通用）与 NVIDIA（CUDA / TensorRT 加速）两个版本，请按显卡选择对应的安装包。\n• 超分模型位于程序目录的 models 文件夹，请勿删除；超分管理器（超分服务）默认使用 8765 端口。\n• 超分模型来源于开源项目 the-database/MangaJaNai：https://github.com/the-database/MangaJaNai\n• 手机端可填写超分的局域网地址与远程地址，并启用自动切换，网络策略与电脑书库一致。\n• 首次运行超分需要加载模型，耗时略长，后续会明显加快。",
+  "userGuideFaqTitle": "常见问题与反馈",
+  "userGuideFaqBody": "• 无法连接电脑服务：检查防火墙是否放行 8765（超分）与 8766（书库）端口，并确认地址与令牌填写正确。\n• 模型缺失：请勿删除 models 目录，可从安装包重新覆盖该目录。\n• 开源许可：本项目基于 Kira（MIT）并保留其版权声明，第三方依赖许可可在「关于 - 开源许可」中查看。\n• 源代码：https://github.com/Kirin0-ay/LUOBO_Readzzz\n• 问题反馈：https://github.com/Kirin0-ay/LUOBO_Readzzz/issues",
+  "userGuideStartButton": "我已了解，开始使用",
+  "userGuideBackButton": "返回"
+
 }

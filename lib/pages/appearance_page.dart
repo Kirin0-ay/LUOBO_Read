@@ -13,7 +13,9 @@ import '../main.dart' show isDesktop;
 import '../models/app_theme_option.dart';
 import '../models/theme_settings.dart';
 import '../models/user_manager.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_platform.dart';
@@ -51,11 +53,11 @@ class _AppearancePageState extends State<AppearancePage>
   bool _applyingRate = false;
 
   static const _navMeta = {
-    'comic': (Icons.menu_book_outlined, Icons.menu_book),
-    'novel': (Icons.auto_stories_outlined, Icons.auto_stories),
-    'search': (Icons.search_outlined, Icons.search),
-    'bookshelf': (Icons.favorite_border, Icons.favorite),
-    'profile': (Icons.person_outline, Icons.person),
+    'comic': (AppIcons.navComicOutline, AppIcons.navComicFilled),
+    'novel': (AppIcons.navNovelOutline, AppIcons.navNovelFilled),
+    'search': (AppIcons.search, AppIcons.search),
+    'bookshelf': (AppIcons.navBookshelfOutline, AppIcons.navBookshelfFilled),
+    'profile': (AppIcons.navProfileOutline, AppIcons.navProfileFilled),
   };
 
   String _navLabel(String key, AppLocalizations l10n) => switch (key) {
@@ -308,7 +310,9 @@ class _AppearancePageState extends State<AppearancePage>
     final navCard = SettingTileGroup(
       children: [
         ListTile(
-          leading: Icon(Icons.text_fields_rounded, color: cs.onSurfaceVariant),
+          leading: const _AppearanceIconBox(
+            child: Icon(Icons.text_fields_rounded),
+          ),
           title: Text(l10n.appearanceBottomNavLabelMode),
           trailing: SelectTile<BottomNavLabelMode>(
             value: _user.bottomNavLabelMode,
@@ -320,14 +324,18 @@ class _AppearancePageState extends State<AppearancePage>
           ),
         ),
         SwitchListTile(
-          secondary: Icon(Icons.swipe_outlined, color: cs.onSurfaceVariant),
+          secondary: const _AppearanceIconBox(
+            child: Icon(Icons.swipe_outlined),
+          ),
           title: Text(l10n.appearanceNavSwipeTitle),
           value: _user.theme.navSwipeEnabled,
           onChanged: (value) =>
               unawaited(_user.theme.setNavSwipeEnabled(value)),
         ),
         SwitchListTile(
-          secondary: Icon(Icons.layers_outlined, color: cs.onSurfaceVariant),
+          secondary: const _AppearanceIconBox(
+            child: Icon(Icons.layers_outlined),
+          ),
           title: Text(l10n.appearanceFloatingNavTitle),
           value: _user.theme.floatingNavEnabled,
           onChanged: (value) =>
@@ -342,13 +350,9 @@ class _AppearancePageState extends State<AppearancePage>
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Icon(
-                      Icons.swap_vert,
-                      color: cs.onSurfaceVariant,
-                      size: 20,
-                    ),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 2),
+                    child: _AppearanceIconBox(child: Icon(Icons.swap_vert)),
                   ),
                   const SizedBox(width: AppSpacing.lg),
                   Expanded(
@@ -406,8 +410,8 @@ class _AppearancePageState extends State<AppearancePage>
                           child: ReorderableDragStartListener(
                             index: index,
                             child: _NavOrderDestination(
-                              icon: meta.$1,
-                              selectedIcon: meta.$2,
+                              iconPath: meta.$1,
+                              selectedIconPath: meta.$2,
                               label: _navLabel(key, l10n),
                               selected: key == _user.lastNavKey,
                               labelMode: _user.bottomNavLabelMode,
@@ -475,7 +479,9 @@ class _AppearancePageState extends State<AppearancePage>
         ? SettingTileGroup(
             children: [
               ListTile(
-                leading: const Icon(Icons.monitor_heart_outlined),
+                leading: const _AppearanceIconBox(
+                  child: Icon(Icons.monitor_heart_outlined),
+                ),
                 title: Text(l10n.appearanceRefreshRateTitle),
                 trailing: SelectTile<int>(
                   value: _user.displayModeRefreshRate,
@@ -505,7 +511,9 @@ class _AppearancePageState extends State<AppearancePage>
     final themeModeSection = SettingTileGroup(
       children: [
         ListTile(
-          leading: const Icon(Icons.settings_brightness),
+          leading: const _AppearanceIconBox(
+            child: Icon(Icons.settings_brightness),
+          ),
           title: Text(l10n.appearanceThemeMode),
           trailing: SelectTile<ThemeMode>(
             value: _user.themeMode,
@@ -524,9 +532,8 @@ class _AppearancePageState extends State<AppearancePage>
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.brightness_low_outlined,
-                    color: cs.onSurfaceVariant,
+                  const _AppearanceIconBox(
+                    child: Icon(Icons.brightness_low_outlined),
                   ),
                   const SizedBox(width: AppSpacing.lg),
                   Expanded(child: Text(l10n.appearanceDarkCoverBrightness)),
@@ -628,14 +635,18 @@ class _AppearancePageState extends State<AppearancePage>
       children: [
         if (AppPlatform.supportsDynamicColor)
           SwitchListTile(
-            secondary: Icon(Icons.colorize_rounded, color: cs.onSurfaceVariant),
+            secondary: const _AppearanceIconBox(
+              child: Icon(Icons.colorize_rounded),
+            ),
             title: Text(l10n.appearanceDynamicColor),
             value: _user.theme.useDynamicColor,
             onChanged: (value) =>
                 unawaited(_user.theme.setUseDynamicColor(value)),
           ),
         SwitchListTile(
-          secondary: Icon(Icons.contrast_rounded, color: cs.onSurfaceVariant),
+          secondary: const _AppearanceIconBox(
+            child: Icon(Icons.contrast_rounded),
+          ),
           title: Text(l10n.appearanceAmoledDark),
           value: _user.theme.amoledDark,
           onChanged: (value) => unawaited(_user.theme.setAmoledDark(value)),
@@ -647,9 +658,8 @@ class _AppearancePageState extends State<AppearancePage>
     final motionSection = SettingTileGroup(
       children: [
         SwitchListTile(
-          secondary: Icon(
-            Icons.motion_photos_off_outlined,
-            color: cs.onSurfaceVariant,
+          secondary: const _AppearanceIconBox(
+            child: Icon(Icons.motion_photos_off_outlined),
           ),
           title: Text(l10n.appearanceReduceMotionTitle),
           value: _user.theme.reduceMotion,

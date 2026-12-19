@@ -7,6 +7,15 @@ import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
+typedef _UpscaleProgressNative =
+    ffi.Int32 Function(ffi.Pointer<ffi.Void>, ffi.Int32, ffi.Int32);
+
+const int _ajiImgCancelled = -4;
+const String _upscaleCancelFlagPrefix = 'luobo_upscale_cancel_';
+
+String upscaleCancelFlagPath(int token) =>
+    p.join(Directory.systemTemp.path, '$_upscaleCancelFlagPrefix$token.flag');
+
 /// 在后台 isolate 中常驻的 aji.dll（DirectML/CUDA）超分引擎。
 ///
 /// 直接通过 `dart:ffi` 调用 `aji_image.h` 的 C ABI：
@@ -37,6 +46,16 @@ void upscaleWorkerMain(SendPort mainSend) {
   String? initError;
 
   port.listen((message) {
+    if (message is String) {
+      if (message == 'dispose') {
+        engine?.dispose();
+        engine = null;
+        initError = null;
+        mainSend.send('disposed');
+        port.close();
+      }
+      return;
+    }
     final list = message as List;
     final id = list[0] as int;
     try {
@@ -57,7 +76,19 @@ void upscaleWorkerMain(SendPort mainSend) {
           return;
         }
       }
-      final result = engine!.upscaleRgba(rgba, width, height);
+      final cancelToken = list.length > 4 && list[4] is int
+          ? list[4] as int
+          : null;
+      final result = engine!.upscaleRgba(
+        rgba,
+        width,
+        height,
+        cancelToken: cancelToken,
+      );
+      if (result == null) {
+        mainSend.send([id, null, 0, 0, false, 'cancelled']);
+        return;
+      }
       mainSend.send([
         id,
         TransferableTypedData.fromList([result.bytes]),
@@ -203,37 +234,51 @@ class _FfiEngine {
   // bound symbols
   late final int Function(int, ffi.Pointer<_AjiImgDevice>, int) _enumDevices;
   late final ffi.Pointer<ffi.Void> Function(
-    ffi.Pointer<_AjiCreateParams>, ffi.Pointer<ffi.Uint8>, int,
-  ) _create;
+    ffi.Pointer<_AjiCreateParams>,
+    ffi.Pointer<ffi.Uint8>,
+    int,
+  )
+  _create;
   late final ffi.Pointer<ffi.Void> Function(
-    ffi.Pointer<ffi.Void>, ffi.Pointer<_AjiModelParams>,
-  ) _load;
+    ffi.Pointer<ffi.Void>,
+    ffi.Pointer<_AjiModelParams>,
+  )
+  _load;
   late final int Function(ffi.Pointer<ffi.Void>, ffi.Pointer<_AjiModelInfo>)
-      _modelInfoGet;
+  _modelInfoGet;
   late final int Function(
     ffi.Pointer<ffi.Void>,
     ffi.Pointer<_AjiImgBuffer>,
     ffi.Pointer<_AjiImgBuffer>,
+    ffi.Pointer<ffi.NativeFunction<_UpscaleProgressNative>>,
     ffi.Pointer<ffi.Void>,
-    ffi.Pointer<ffi.Void>,
-  ) _upscale;
+  )
+  _upscale;
   late final ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Void>) _lastError;
+  late final void Function(ffi.Pointer<ffi.Void>) _release;
+  late final void Function(ffi.Pointer<ffi.Void>) _destroy;
 
   final Map<String, _LoadedModel> _models = {};
   List<String>? _modelPaths;
 
   void _init() {
     final ucrt = ffi.DynamicLibrary.open('ucrtbase.dll');
-    _malloc = ucrt.lookupFunction<
-        ffi.Pointer<ffi.Void> Function(ffi.Size),
-        ffi.Pointer<ffi.Void> Function(int)>('malloc');
-    _free = ucrt.lookupFunction<
-        ffi.Void Function(ffi.Pointer<ffi.Void>),
-        void Function(ffi.Pointer<ffi.Void>)>('free');
+    _malloc = ucrt
+        .lookupFunction<
+          ffi.Pointer<ffi.Void> Function(ffi.Size),
+          ffi.Pointer<ffi.Void> Function(int)
+        >('malloc');
+    _free = ucrt
+        .lookupFunction<
+          ffi.Void Function(ffi.Pointer<ffi.Void>),
+          void Function(ffi.Pointer<ffi.Void>)
+        >('free');
     final kernel32 = ffi.DynamicLibrary.open('kernel32.dll');
-    _setDllDirectory = kernel32.lookupFunction<
-        ffi.Int32 Function(ffi.Pointer<ffi.Uint16>),
-        int Function(ffi.Pointer<ffi.Uint16>)>('SetDllDirectoryW');
+    _setDllDirectory = kernel32
+        .lookupFunction<
+          ffi.Int32 Function(ffi.Pointer<ffi.Uint16>),
+          int Function(ffi.Pointer<ffi.Uint16>)
+        >('SetDllDirectoryW');
 
     final dir = _resolveInferenceDir();
     _callSetDllDirectory(dir);
@@ -241,8 +286,9 @@ class _FfiEngine {
     final lib = ffi.DynamicLibrary.open(ajiPath);
     _bind(lib);
 
-    final paramsPtr =
-        _malloc(ffi.sizeOf<_AjiCreateParams>()).cast<_AjiCreateParams>();
+    final paramsPtr = _malloc(
+      ffi.sizeOf<_AjiCreateParams>(),
+    ).cast<_AjiCreateParams>();
     final errPtr = _malloc(512).cast<ffi.Uint8>();
     String lastError = '没有可用的 GPU 后端（TensorRT / DirectML 都不可用）';
     try {
@@ -275,60 +321,92 @@ class _FfiEngine {
   }
 
   void _bind(ffi.DynamicLibrary lib) {
-    _enumDevices = lib.lookupFunction<
-        ffi.Int32 Function(ffi.Int32, ffi.Pointer<_AjiImgDevice>, ffi.Int32),
-        int Function(int, ffi.Pointer<_AjiImgDevice>, int)>(
-      'aji_img_enum_devices',
-    );
-    _create = lib.lookupFunction<
-        ffi.Pointer<ffi.Void> Function(
-          ffi.Pointer<_AjiCreateParams>,
-          ffi.Pointer<ffi.Uint8>,
-          ffi.Size,
-        ),
-        ffi.Pointer<ffi.Void> Function(
-          ffi.Pointer<_AjiCreateParams>,
-          ffi.Pointer<ffi.Uint8>,
-          int,
-        )>('aji_img_create');
-    _load = lib.lookupFunction<
-        ffi.Pointer<ffi.Void> Function(
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<_AjiModelParams>,
-        ),
-        ffi.Pointer<ffi.Void> Function(
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<_AjiModelParams>,
-        )>('aji_img_load');
-    _modelInfoGet = lib.lookupFunction<
-        ffi.Int32 Function(
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<_AjiModelInfo>,
-        ),
-        int Function(
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<_AjiModelInfo>,
-        )>('aji_img_model_info_get');
-    _upscale = lib.lookupFunction<
-        ffi.Int32 Function(
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<_AjiImgBuffer>,
-          ffi.Pointer<_AjiImgBuffer>,
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<ffi.Void>,
-        ),
-        int Function(
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<_AjiImgBuffer>,
-          ffi.Pointer<_AjiImgBuffer>,
-          ffi.Pointer<ffi.Void>,
-          ffi.Pointer<ffi.Void>,
-        )>('aji_img_upscale');
-    _lastError = lib.lookupFunction<
-        ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Void>),
-        ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Void>)>(
-      'aji_img_last_error',
-    );
+    _enumDevices = lib
+        .lookupFunction<
+          ffi.Int32 Function(ffi.Int32, ffi.Pointer<_AjiImgDevice>, ffi.Int32),
+          int Function(int, ffi.Pointer<_AjiImgDevice>, int)
+        >('aji_img_enum_devices');
+    _create = lib
+        .lookupFunction<
+          ffi.Pointer<ffi.Void> Function(
+            ffi.Pointer<_AjiCreateParams>,
+            ffi.Pointer<ffi.Uint8>,
+            ffi.Size,
+          ),
+          ffi.Pointer<ffi.Void> Function(
+            ffi.Pointer<_AjiCreateParams>,
+            ffi.Pointer<ffi.Uint8>,
+            int,
+          )
+        >('aji_img_create');
+    _load = lib
+        .lookupFunction<
+          ffi.Pointer<ffi.Void> Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<_AjiModelParams>,
+          ),
+          ffi.Pointer<ffi.Void> Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<_AjiModelParams>,
+          )
+        >('aji_img_load');
+    _modelInfoGet = lib
+        .lookupFunction<
+          ffi.Int32 Function(ffi.Pointer<ffi.Void>, ffi.Pointer<_AjiModelInfo>),
+          int Function(ffi.Pointer<ffi.Void>, ffi.Pointer<_AjiModelInfo>)
+        >('aji_img_model_info_get');
+    _upscale = lib
+        .lookupFunction<
+          ffi.Int32 Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<_AjiImgBuffer>,
+            ffi.Pointer<_AjiImgBuffer>,
+            ffi.Pointer<ffi.NativeFunction<_UpscaleProgressNative>>,
+            ffi.Pointer<ffi.Void>,
+          ),
+          int Function(
+            ffi.Pointer<ffi.Void>,
+            ffi.Pointer<_AjiImgBuffer>,
+            ffi.Pointer<_AjiImgBuffer>,
+            ffi.Pointer<ffi.NativeFunction<_UpscaleProgressNative>>,
+            ffi.Pointer<ffi.Void>,
+          )
+        >('aji_img_upscale');
+    _lastError = lib
+        .lookupFunction<
+          ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Void>),
+          ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<ffi.Void>)
+        >('aji_img_last_error');
+    _release = lib
+        .lookupFunction<
+          ffi.Void Function(ffi.Pointer<ffi.Void>),
+          void Function(ffi.Pointer<ffi.Void>)
+        >('aji_img_release');
+    _destroy = lib
+        .lookupFunction<
+          ffi.Void Function(ffi.Pointer<ffi.Void>),
+          void Function(ffi.Pointer<ffi.Void>)
+        >('aji_img_destroy');
+  }
+
+  void dispose() {
+    if (_ctx == ffi.nullptr && _models.isEmpty) return;
+    final holder = _malloc(ffi.sizeOf<ffi.Uint64>()).cast<ffi.Uint64>();
+    try {
+      for (final model in _models.values) {
+        holder.value = model.handle.address;
+        _release(holder.cast<ffi.Void>());
+      }
+      _models.clear();
+      if (_ctx != ffi.nullptr) {
+        holder.value = _ctx.address;
+        _destroy(holder.cast<ffi.Void>());
+        _ctx = ffi.nullptr;
+      }
+    } finally {
+      _free(holder.cast<ffi.Void>());
+    }
+    _modelPaths = null;
   }
 
   void _callSetDllDirectory(String dir) {
@@ -352,7 +430,9 @@ class _FfiEngine {
       r'C:\Program Files\MangaJaNaiConverterGui\inference',
     ];
     for (final c in candidates) {
-      if (c != null && c.isNotEmpty && File(p.join(c, 'aji.dll')).existsSync()) {
+      if (c != null &&
+          c.isNotEmpty &&
+          File(p.join(c, 'aji.dll')).existsSync()) {
         return c;
       }
     }
@@ -372,29 +452,36 @@ class _FfiEngine {
 
   String _lastErrorText() => _readCString(_lastError(_ctx), 1024);
 
+  String _resolveModelsDir() {
+    final env = Platform.environment;
+    final store = env['AJI_RUNTIME_STORE']?.trim() ?? '';
+    if (store.isNotEmpty) return store;
+    final exeDir = File(Platform.resolvedExecutable).parent.path;
+    final bundled = Directory(p.join(exeDir, 'models'));
+    if (bundled.existsSync()) return bundled.path;
+    final local = env['LOCALAPPDATA']?.trim() ?? '';
+    if (local.isNotEmpty) {
+      return p.join(local, 'the-database', 'aji', 'packs');
+    }
+    return p.join(exeDir, 'models');
+  }
+
   List<String> _listModels() {
     final cached = _modelPaths;
     if (cached != null) return cached;
     final result = <String>[];
-    final env = Platform.environment;
-    final roots = <String>[];
-    final store = env['AJI_RUNTIME_STORE'];
-    if (store != null && store.isNotEmpty) roots.add(store);
-    final local = env['LOCALAPPDATA'];
-    if (local != null) {
-      roots.add(p.join(local, 'the-database', 'aji', 'packs'));
+    final dir = Directory(_resolveModelsDir());
+    if (!dir.existsSync()) {
+      _modelPaths = result;
+      return result;
     }
-    for (final root in roots) {
-      final dir = Directory(root);
-      if (!dir.existsSync()) continue;
-      try {
-        for (final entity in dir.listSync(recursive: true, followLinks: false)) {
-          if (entity is File && entity.path.toLowerCase().endsWith('.onnx')) {
-            result.add(entity.path);
-          }
+    try {
+      for (final entity in dir.listSync(recursive: true, followLinks: false)) {
+        if (entity is File && entity.path.toLowerCase().endsWith('.onnx')) {
+          result.add(entity.path);
         }
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
     result.sort();
     _modelPaths = result;
     return result;
@@ -431,8 +518,9 @@ class _FfiEngine {
     if (cached != null) return cached;
     final pathBytes = utf8.encode(path);
     final pathPtr = _malloc(pathBytes.length + 1).cast<ffi.Uint8>();
-    final paramsPtr =
-        _malloc(ffi.sizeOf<_AjiModelParams>()).cast<_AjiModelParams>();
+    final paramsPtr = _malloc(
+      ffi.sizeOf<_AjiModelParams>(),
+    ).cast<_AjiModelParams>();
     final infoPtr = _malloc(ffi.sizeOf<_AjiModelInfo>()).cast<_AjiModelInfo>();
     ffi.Pointer<ffi.Void> handle = ffi.nullptr;
     try {
@@ -481,15 +569,19 @@ class _FfiEngine {
       final r = rgba[o];
       final g = rgba[o + 1];
       final b = rgba[o + 2];
-      if ((r - g).abs() > _grayThreshold ||
-          (g - b).abs() > _grayThreshold) {
+      if ((r - g).abs() > _grayThreshold || (g - b).abs() > _grayThreshold) {
         return false;
       }
     }
     return true;
   }
 
-  UpscalePixels upscaleRgba(Uint8List rgba, int width, int height) {
+  UpscalePixels? upscaleRgba(
+    Uint8List rgba,
+    int width,
+    int height, {
+    int? cancelToken,
+  }) {
     final gray = _looksGray(rgba, width, height);
     final modelPath = _pickModel(_listModels(), gray, height);
     if (modelPath == null) {
@@ -506,8 +598,9 @@ class _FfiEngine {
     final inPtr = _malloc(inLen).cast<ffi.Uint8>();
     final outPtr = _malloc(outLen).cast<ffi.Uint8>();
     final inStruct = _malloc(ffi.sizeOf<_AjiImgBuffer>()).cast<_AjiImgBuffer>();
-    final outStruct =
-        _malloc(ffi.sizeOf<_AjiImgBuffer>()).cast<_AjiImgBuffer>();
+    final outStruct = _malloc(
+      ffi.sizeOf<_AjiImgBuffer>(),
+    ).cast<_AjiImgBuffer>();
     try {
       final inList = inPtr.asTypedList(inLen);
       final pixels = width * height;
@@ -542,13 +635,34 @@ class _FfiEngine {
         ..stride = outW * channels
         ..data = outPtr;
 
-      final rc = _upscale(
-        model.handle,
-        inStruct,
-        outStruct,
-        ffi.nullptr,
-        ffi.nullptr,
-      );
+      ffi.NativeCallable<_UpscaleProgressNative>? progress;
+      if (cancelToken != null && cancelToken > 0) {
+        final flagPath = upscaleCancelFlagPath(cancelToken);
+        progress = ffi.NativeCallable<_UpscaleProgressNative>.isolateLocal((
+          ffi.Pointer<ffi.Void> _,
+          int _,
+          int _,
+        ) {
+          try {
+            return File(flagPath).existsSync() ? 1 : 0;
+          } catch (_) {
+            return 0;
+          }
+        }, exceptionalReturn: 0);
+      }
+      final int rc;
+      try {
+        rc = _upscale(
+          model.handle,
+          inStruct,
+          outStruct,
+          progress?.nativeFunction ?? ffi.nullptr,
+          ffi.nullptr,
+        );
+      } finally {
+        progress?.close();
+      }
+      if (rc == _ajiImgCancelled) return null;
       if (rc != 0) {
         throw StateError('超分失败 (rc=$rc): ${_lastErrorText()}');
       }

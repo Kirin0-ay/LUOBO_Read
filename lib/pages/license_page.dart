@@ -25,7 +25,7 @@ part 'license_page/font_license_page.dart';
 part 'license_page/license_widgets.dart';
 part 'license_page/package_license_page.dart';
 
-/// 开源许可：顶部为 Kira 自身许可，下面是按包名排好序的第三方依赖列表。
+/// 开源许可：顶部为 LUOBO Read 自身许可，下面是按包名排好序的第三方依赖列表。
 class ProjectLicensePage extends ConsumerStatefulWidget {
   const ProjectLicensePage({super.key});
 

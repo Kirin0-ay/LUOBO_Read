@@ -158,6 +158,29 @@ void main() {
     expect(find.text('已登录（未获取资料）'), findsNothing);
   });
 
+  testWidgets('profile home source entry toggles hot and copy', (tester) async {
+    await pumpProfilePage(tester);
+    final entry = find.byKey(const ValueKey('profile-home-source-entry'));
+    expect(entry, findsOneWidget);
+    expect(
+      find.descendant(of: entry, matching: find.text('热辣')),
+      findsOneWidget,
+    );
+    expect(UserManager().mangaHomeSource, 'hot');
+
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(UserManager().mangaHomeSource, 'copy');
+    expect(
+      find.descendant(of: entry, matching: find.text('拷贝')),
+      findsOneWidget,
+    );
+
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+    expect(UserManager().mangaHomeSource, 'hot');
+  });
+
   testWidgets('profile page shows general settings entry', (tester) async {
     await pumpProfilePage(tester);
 

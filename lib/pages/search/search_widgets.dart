@@ -1,29 +1,6 @@
 part of '../search_page.dart';
 
-/// 排序行行尾的数据源切换按钮（仅「发现」页用，搜索页固定 HOT 源）。
-///
-/// 显示**当前**源名称，点击后切到另一个源。只影响「发现」页，
-/// 与首页各自独立。
-class _SourceToggle extends StatelessWidget {
-  final bool isCopy;
-  final VoidCallback onPressed;
-
-  const _SourceToggle({required this.isCopy, required this.onPressed});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-
-    return FilterRowAction(
-      icon: Icons.swap_horiz,
-      label: isCopy ? l10n.homeSourceCopy : l10n.homeSourceHot,
-      tooltip: isCopy ? l10n.switchToHotSource : l10n.switchToCopySource,
-      onPressed: onPressed,
-    );
-  }
-}
-
-/// 漫画结果网格，两个标签页共用。
+/// 漫画结果网格，搜索页搜索结果与随机推荐共用。
 class _ComicGrid extends StatelessWidget {
   final List<Comic> comics;
   final double hp;
@@ -56,7 +33,7 @@ class _ComicGrid extends StatelessWidget {
             pathWord: comic.pathWord,
             index: i,
           );
-          return ComicCard(
+          return _KeyboardComicCard(
             comic: comic,
             heroTagBase: heroTagBase,
             onTap: () => onOpen(comic, heroTagBase),
@@ -67,6 +44,88 @@ class _ComicGrid extends StatelessWidget {
           childAspectRatio: 0.55,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
+        ),
+      ),
+    );
+  }
+}
+
+/// 可用键盘聚焦的漫画卡片：方向键切换、Enter/空格打开，聚焦时描边提示。
+class _KeyboardComicCard extends StatefulWidget {
+  const _KeyboardComicCard({
+    required this.comic,
+    required this.heroTagBase,
+    required this.onTap,
+  });
+
+  final Comic comic;
+  final String heroTagBase;
+  final VoidCallback onTap;
+
+  @override
+  State<_KeyboardComicCard> createState() => _KeyboardComicCardState();
+}
+
+class _KeyboardComicCardState extends State<_KeyboardComicCard> {
+  bool _focused = false;
+
+  void _onFocusChange(bool focused) {
+    if (!focused) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      Scrollable.ensureVisible(
+        context,
+        alignment: 0.5,
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return FocusableActionDetector(
+      shortcuts: const <ShortcutActivator, Intent>{
+        SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+        SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+      },
+      actions: <Type, Action<Intent>>{
+        ActivateIntent: CallbackAction<ActivateIntent>(
+          onInvoke: (_) {
+            widget.onTap();
+            return null;
+          },
+        ),
+      },
+      onFocusChange: _onFocusChange,
+      onShowFocusHighlight: (value) {
+        if (_focused == value) return;
+        setState(() => _focused = value);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        decoration: BoxDecoration(
+          borderRadius: AppRadius.lgR,
+          border: Border.all(
+            color: _focused ? cs.primary : Colors.transparent,
+            width: 2,
+          ),
+          boxShadow: _focused
+              ? [
+                  BoxShadow(
+                    color: cs.primary.withValues(alpha: 0.14),
+                    blurRadius: 10,
+                  ),
+                ]
+              : null,
+        ),
+        child: ComicCard(
+          comic: widget.comic,
+          heroTagBase: widget.heroTagBase,
+          onTap: widget.onTap,
         ),
       ),
     );

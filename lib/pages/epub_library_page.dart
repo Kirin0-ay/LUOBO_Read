@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/novel.dart';
@@ -11,6 +15,8 @@ import '../repositories/epub_library.dart';
 import '../routing/app_router.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_logger.dart';
+import '../utils/comic_zip_importer.dart';
+import '../utils/download_manager.dart';
 import '../utils/screen_layout.dart';
 import '../utils/toast.dart';
 import '../widgets/branch_bottom_slack.dart';
@@ -52,9 +58,69 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
   _LibraryActivity? _activity;
   int _imported = 0;
   int _importTotal = 0;
+  bool _importingComicZip = false;
 
   bool get _busy =>
       _activity != null || ref.read(epubBookGroupsProvider).isLoading;
+
+  static const _maxComicZipBytes = 1024 * 1024 * 1024;
+
+  bool _isComicZip(String name) {
+    final lower = name.toLowerCase();
+    return lower.endsWith('.zip') || lower.endsWith('.cbz');
+  }
+
+  bool _isEpub(String name) => name.toLowerCase().endsWith('.epub');
+
+  String _comicZipErrorMessage(Object error, AppLocalizations l10n) {
+    if (error is ComicZipException) {
+      return switch (error.code) {
+        'empty' => l10n.comicZipEmpty,
+        'too_large' => l10n.comicZipTooLarge,
+        'io' => l10n.comicZipIoError,
+        _ => l10n.comicZipCorrupted,
+      };
+    }
+    return error.toString();
+  }
+
+  Future<Uint8List?> _readComicZipBytes(
+    EpubLibrary library,
+    EpubFileSelection file,
+  ) async {
+    final path = file.path;
+    if (path != null && path.isNotEmpty) {
+      final source = File(path);
+      if (!await source.exists()) return null;
+      return source.readAsBytes();
+    }
+    final ticket = file.ticket;
+    if (ticket != null && ticket.isNotEmpty) {
+      final tempDir = await getTemporaryDirectory();
+      final target = File(
+        p.join(
+          tempDir.path,
+          'luobo_comic_${DateTime.now().microsecondsSinceEpoch}.zip',
+        ),
+      );
+      try {
+        await library.linkedSources.copySelection(
+          ticket,
+          target.path,
+          _maxComicZipBytes,
+        );
+        if (!await target.exists()) return null;
+        return await target.readAsBytes();
+      } finally {
+        try {
+          if (await target.exists()) await target.delete();
+        } catch (error, stack) {
+          _warn(error, stack, 'cleanup_zip');
+        }
+      }
+    }
+    return null;
+  }
 
   Future<void> _importBooks() async {
     if (_busy || (_selectionMode && widget.sectionExpanded)) return;
@@ -62,46 +128,72 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
     final invalidate = ref.read(epubLibraryInvalidatorProvider);
     final library = ref.read(epubLibraryProvider);
     final imported = <String>{};
+    final importedComics = <String>[];
     final failures = <(String, String)>[];
     var picked = const <EpubFileSelection>[];
     setState(() {
       _activity = _LibraryActivity.picking;
       _imported = 0;
       _importTotal = 0;
+      _importingComicZip = false;
     });
     try {
       picked = await library.linkedSources.pick(l10n.epubImportBook);
       if (picked.isEmpty || !mounted) return;
-      final mode = await chooseEpubImportMode(
-        context,
-        library.linkedSources.supported,
-      );
-      if (mode == null || !mounted) return;
+      final hasEpub = picked.any((file) => _isEpub(file.name));
+      _importingComicZip =
+          !hasEpub && picked.every((file) => _isComicZip(file.name));
+      EpubImportMode? mode;
+      if (hasEpub) {
+        mode = await chooseEpubImportMode(
+          context,
+          library.linkedSources.supported,
+        );
+        if (mode == null || !mounted) return;
+      }
       setState(() {
         _activity = _LibraryActivity.importing;
         _importTotal = picked.length;
       });
       for (final file in picked) {
         try {
-          if (!file.name.toLowerCase().endsWith('.epub')) {
-            failures.add((file.name, l10n.epubUnsupportedFile));
+          if (_isEpub(file.name)) {
+            final book = await library.importSelection(
+              file,
+              linked: mode == EpubImportMode.link,
+            );
+            if (book == null) {
+              failures.add((file.name, l10n.epubSourceFileUnavailable));
+              continue;
+            }
+            imported.add(book.id);
+            if (book.isLinked != (mode == EpubImportMode.link)) {
+              failures.add((file.name, l10n.epubImportModeConflict));
+            }
             continue;
           }
-          final book = await library.importSelection(
-            file,
-            linked: mode == EpubImportMode.link,
-          );
-          if (book == null) {
-            failures.add((file.name, l10n.epubSourceFileUnavailable));
+          if (_isComicZip(file.name)) {
+            final bytes = await _readComicZipBytes(library, file);
+            if (bytes == null) {
+              failures.add((file.name, l10n.epubSourceFileUnavailable));
+              continue;
+            }
+            final info = await DownloadManager().importZipComic(
+              bytes: bytes,
+              fileName: file.name,
+            );
+            importedComics.add(info.comic.name);
             continue;
           }
-          imported.add(book.id);
-          if (book.isLinked != (mode == EpubImportMode.link)) {
-            failures.add((file.name, l10n.epubImportModeConflict));
-          }
+          failures.add((file.name, l10n.epubUnsupportedFile));
         } catch (error, stack) {
           _warn(error, stack, 'import');
-          failures.add((file.name, epubErrorMessage(error, l10n: l10n)));
+          failures.add((
+            file.name,
+            error is ComicZipException
+                ? _comicZipErrorMessage(error, l10n)
+                : epubErrorMessage(error, l10n: l10n),
+          ));
         } finally {
           if (mounted) setState(() => _imported++);
         }
@@ -118,7 +210,17 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
         _warn(error, stack, 'discard_selection');
       }
       if (imported.isNotEmpty) invalidate(imported);
-      if (mounted) setState(() => _activity = null);
+      if (mounted) {
+        setState(() => _activity = null);
+        if (importedComics.isNotEmpty) {
+          showToast(
+            context,
+            AppLocalizations.of(
+              context,
+            )!.comicZipImportSuccess(importedComics.length),
+          );
+        }
+      }
     }
     if (mounted && failures.isNotEmpty) {
       await _showBatchFailures(
@@ -334,11 +436,18 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
     final allSelected =
         groups.isNotEmpty && selectedWorks.length == groups.length;
     final progressLabel = switch (_activity) {
+      _LibraryActivity.importing when _importTotal > 1 && _importingComicZip =>
+        l10n.comicZipImportBatchProgress(
+          (_imported + 1).clamp(1, _importTotal),
+          _importTotal,
+        ),
       _LibraryActivity.importing when _importTotal > 1 =>
         l10n.epubImportBatchProgress(
           (_imported + 1).clamp(1, _importTotal),
           _importTotal,
         ),
+      _LibraryActivity.importing when _importingComicZip =>
+        l10n.comicZipImporting,
       _LibraryActivity.importing => l10n.epubImporting,
       _LibraryActivity.deleting => l10n.epubDeleting,
       _ => null,

@@ -58,6 +58,156 @@ class AppLocalizationsZh extends AppLocalizations {
   String get comicTabLabel => '漫画';
 
   @override
+  String get bookshelfFavoriteTab => '收藏';
+
+  @override
+  String get bookshelfFavoriteEmptyTitle => '还没有收藏漫画';
+
+  @override
+  String get bookshelfFavoriteEmptySubtitle => '在漫画或轻小说详情页点击“收藏”后会显示在这里';
+
+  @override
+  String get bookshelfFavoriteNovelEmptyTitle => '还没有收藏轻小说';
+
+  @override
+  String get remoteLibraryTitle => '电脑书库';
+
+  @override
+  String get remoteLibraryDesktopEntryTitle => '手机访问电脑书库';
+
+  @override
+  String get remoteLibraryDesktopEntryRunning => '服务运行中，点击查看连接地址';
+
+  @override
+  String get remoteLibraryDesktopEntryStopped => '服务未启动，点击开启';
+
+  @override
+  String get remoteLibraryAddressTitle => '连接地址';
+
+  @override
+  String get remoteLibraryAddressHint =>
+      '在手机端 LUOBO Read 的“本地 → 电脑书库”中填写下面的地址。同一 Wi-Fi 用局域网地址；外网可先连接 Tailscale。';
+
+  @override
+  String get remoteLibraryNoAddress => '未检测到可用的局域网地址，请先连接 Wi-Fi 或 Tailscale';
+
+  @override
+  String get remoteLibraryCopy => '复制';
+
+  @override
+  String get remoteLibraryCopied => '已复制连接地址';
+
+  @override
+  String get remoteLibraryStart => '启动服务';
+
+  @override
+  String get remoteLibraryStop => '停止服务';
+
+  @override
+  String get remoteLibraryClose => '关闭';
+
+  @override
+  String remoteLibraryStartFailed(Object reason) {
+    return '启动电脑书库服务失败：$reason';
+  }
+
+  @override
+  String get remoteLibraryUrlLabel => '电脑地址';
+
+  @override
+  String get remoteLibraryUrlHint => '例如 http://192.168.1.5:8766/t/xxxx';
+
+  @override
+  String get remoteLibraryLanUrlLabel => '局域网地址';
+
+  @override
+  String get remoteLibraryRemoteUrlLabel => '远程/Tailscale 地址';
+
+  @override
+  String get remoteLibraryRemoteUrlHint => '例如 http://100.x.x.x:8766/t/xxxx';
+
+  @override
+  String get remoteLibraryAutoSwitch => '按网络自动切换';
+
+  @override
+  String get remoteLibraryAutoSwitchDesc =>
+      '同一 Wi-Fi 优先使用局域网地址，外出时自动切换到远程/Tailscale 地址';
+
+  @override
+  String get remoteLibraryModeLan => '当前已连接：局域网';
+
+  @override
+  String get remoteLibraryModeRemote => '当前已连接：远程/Tailscale';
+
+  @override
+  String get remoteLibraryModeUnknown => '当前连接：未检测';
+
+  @override
+  String get remoteLibraryDetectNow => '立即重新检测';
+
+  @override
+  String get remoteLibraryConnect => '连接';
+
+  @override
+  String get remoteLibraryDisconnect => '断开连接';
+
+  @override
+  String get remoteLibraryRefresh => '刷新';
+
+  @override
+  String get remoteLibraryEditAddress => '修改地址';
+
+  @override
+  String get remoteLibrarySetupHint =>
+      '在电脑端 LUOBO Read 的“本地 → 手机访问电脑书库”中复制连接地址并填写到这里';
+
+  @override
+  String get remoteLibraryEmptyTitle => '电脑书库里没有漫画';
+
+  @override
+  String get remoteLibraryEmptySubtitle => '请先在电脑端 LUOBO Read 导入或下载本地漫画';
+
+  @override
+  String remoteLibraryChapterCount(Object count) {
+    return '$count 话';
+  }
+
+  @override
+  String get remoteLibraryLoadingComic => '正在准备章节…';
+
+  @override
+  String remoteLibrarySyncFailed(Object reason) {
+    return '读取电脑漫画失败：$reason';
+  }
+
+  @override
+  String remoteLibraryConnectFailed(Object reason) {
+    return '连接电脑书库失败：$reason';
+  }
+
+  @override
+  String get remoteLibraryNoChapters => '这部漫画在电脑上没有可阅读的章节';
+
+  @override
+  String get comicFavoriteAdded => '已收藏';
+
+  @override
+  String get comicFavoriteUpdateBadge => '更新';
+
+  @override
+  String comicFavoriteProgress(Object read, Object total) {
+    return '$read/$total话';
+  }
+
+  @override
+  String comicFavoriteProgressRead(Object read) {
+    return '$read话';
+  }
+
+  @override
+  String get comicFavoriteRemoved => '已取消收藏';
+
+  @override
   String get novelTitle => '轻小说';
 
   @override
@@ -175,6 +325,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rankingNoComics => '暂无漫画';
 
   @override
+  String get rankingCountryFilter => '国家';
+
+  @override
   String get moreButton => '更多';
 
   @override
@@ -218,6 +371,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get homeSourceCopy => '拷贝';
+
+  @override
+  String get homeSourceSettingTitle => '首页数据源';
+
+  @override
+  String get homeSourceSettingSubtitle => '点击切换漫画首页来源（热辣 / 拷贝）';
 
   @override
   String get switchToHotSource => '切换到热辣源';
@@ -433,6 +592,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hotSearchTitle => '热门搜索';
+
+  @override
+  String get randomRecommendTitle => '随机推荐';
+
+  @override
+  String get randomRecommendSubtitle => '从热门前 500 名随机挑选';
+
+  @override
+  String get searchKeyboardHint => '↑↓←→ 选择 · Enter 打开 · Esc 返回 · Ctrl+F 搜索';
 
   @override
   String get allTagsTitle => '全部标签';
@@ -2319,6 +2487,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerDoublePageCoverAlone => '首页单独显示';
 
   @override
+  String get readerSplitWideSpreads => '双页图按单页显示';
+
+  @override
+  String get readerSplitWideSpreadsDesc =>
+      '单页翻页时把整张双页跨页图拆成两页显示：右半为第一页，左半为第二页；双页模式仍并排显示';
+
+  @override
   String get readerLongPressZoom => '长按缩放';
 
   @override
@@ -2429,6 +2604,50 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get readerUpscaleServerSave => '保存';
+
+  @override
+  String get readerUpscaleServerLan => '局域网服务器地址';
+
+  @override
+  String get readerUpscaleServerLanHint =>
+      '例如 http://192.168.1.10:8765（同一 Wi-Fi 优先）';
+
+  @override
+  String get readerUpscaleServerRemote => '远程/Tailscale 服务器地址';
+
+  @override
+  String get readerUpscaleServerRemoteHint =>
+      '例如 http://100.x.x.x:8765（外出时自动切换）';
+
+  @override
+  String get readerUpscaleServerAutoSwitch => '按网络自动切换';
+
+  @override
+  String get readerUpscaleServerAutoSwitchDesc =>
+      '局域网地址可用时优先使用，失败后自动切换到远程/Tailscale 地址';
+
+  @override
+  String get readerUpscaleModeLan => '当前已连接：局域网';
+
+  @override
+  String get readerUpscaleModeRemote => '当前已连接：远程/Tailscale';
+
+  @override
+  String get readerUpscaleModeUnknown => '当前连接：未检测/未连接';
+
+  @override
+  String get readerUpscaleDetectNow => '立即检测切换';
+
+  @override
+  String readerUpscaleActiveAddress(String url) {
+    return '当前地址：$url';
+  }
+
+  @override
+  String get readerAutoCropMargins => '自动裁白边黑边';
+
+  @override
+  String get readerAutoCropMarginsDesc => '自动识别扫描页四周的白边与黑边，按手机屏幕可容纳范围裁剪并保留少量边距';
 
   @override
   String get offButton => '关闭';
@@ -3970,7 +4189,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get epubEmptyLibrary => '还没有导入 EPUB';
 
   @override
-  String get epubImportBook => '导入 EPUB';
+  String get epubImportBook => '导入 EPUB/漫画';
 
   @override
   String get epubImportMode => '导入方式';
@@ -4025,6 +4244,111 @@ class AppLocalizationsZh extends AppLocalizations {
   String epubImportBatchProgress(int current, int total) {
     return '正在导入 EPUB（$current/$total）…';
   }
+
+  @override
+  String get importMenuTitle => '导入漫画';
+
+  @override
+  String get importButton => '导入';
+
+  @override
+  String get importFilesSubtitle => '选择 EPUB、ZIP 或 CBZ 文件';
+
+  @override
+  String get comicFolderImport => '导入漫画文件夹';
+
+  @override
+  String get comicFolderImportSubtitle => '选择文件夹，自动读取子文件夹、ZIP 或图片';
+
+  @override
+  String get lastReadPosition => '上次阅读位置';
+
+  @override
+  String get lastReadNoRecord => '还没有阅读记录';
+
+  @override
+  String get comicFolderRefresh => '刷新文件夹';
+
+  @override
+  String get comicFolderDelete => '删除文件夹';
+
+  @override
+  String get comicFolderDeleteTitle => '删除漫画文件夹';
+
+  @override
+  String comicFolderDeleteConfirm(String name) {
+    return '将从本地漫画中移除“$name”及其应用内记录，不会删除原文件夹中的漫画文件。';
+  }
+
+  @override
+  String comicFolderDeleteSuccess(String name) {
+    return '已移除“$name”分组';
+  }
+
+  @override
+  String get comicFolderRefreshing => '正在刷新文件夹…';
+
+  @override
+  String comicFolderRefreshSuccess(int count) {
+    return '已刷新，共 $count 部漫画';
+  }
+
+  @override
+  String comicFolderComicCount(int count) {
+    return '$count 部';
+  }
+
+  @override
+  String get comicFolderScanning => '正在扫描漫画文件夹…';
+
+  @override
+  String comicFolderImportProgress(int current, int total) {
+    return '正在导入漫画（$current/$total）…';
+  }
+
+  @override
+  String get comicFolderNoZips => '所选文件夹内没有找到 ZIP/CBZ 或图片漫画';
+
+  @override
+  String get comicFolderNotFound => '所选文件夹不存在或无法读取';
+
+  @override
+  String comicFolderImportFailed(String reason) {
+    return '导入漫画文件夹失败：$reason';
+  }
+
+  @override
+  String comicFolderImportPartial(int total, int failed) {
+    return '已处理 $total 部漫画，$failed 部导入失败';
+  }
+
+  @override
+  String get comicZipImporting => '正在导入漫画…';
+
+  @override
+  String comicZipImportBatchProgress(int current, int total) {
+    return '正在导入漫画（$current/$total）…';
+  }
+
+  @override
+  String comicZipImportSuccess(int count) {
+    return '已导入 $count 部漫画到本地漫画';
+  }
+
+  @override
+  String get comicZipEmpty => '压缩包内没有可读取的漫画图片';
+
+  @override
+  String get comicZipCorrupted => 'ZIP 压缩包已损坏或格式不支持';
+
+  @override
+  String get comicZipTooLarge => '压缩包过大，无法导入';
+
+  @override
+  String get comicZipIoError => '无法写入本地漫画目录';
+
+  @override
+  String get localZipComicSubtitle => '本地导入';
 
   @override
   String epubImportBatchFailure(int total, int failed) {
@@ -4113,7 +4437,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get epubSourceFileUnavailable => '无法读取所选文件，请选择可访问的本地 EPUB 文件。';
 
   @override
-  String get epubUnsupportedFile => '请选择 .epub 文件。';
+  String get epubUnsupportedFile => '请选择 .epub、.zip 或 .cbz 文件。';
 
   @override
   String get epubErrorDrm => '此 EPUB 受 DRM 保护，无法导入或阅读。';
@@ -4672,6 +4996,354 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get accountViewCopiedToast => '已复制';
+
+  @override
+  String get sourceManagerTitle => '漫画源管理';
+
+  @override
+  String get sourceManagerSubtitle => '内置热辣/拷贝，可导入自定义源配置';
+
+  @override
+  String get sourceManagerBuiltIn => '内置源';
+
+  @override
+  String get sourceManagerCustom => '自定义源';
+
+  @override
+  String get sourceManagerImportTitle => '导入自定义漫画源';
+
+  @override
+  String get sourceManagerImportHint => '粘贴 JSON 源配置';
+
+  @override
+  String get sourceManagerConfigFormatHint =>
+      '配置格式：format / id / displayName / apiHosts / imageHosts / endpoints';
+
+  @override
+  String get sourceManagerImportAction => '导入';
+
+  @override
+  String get sourceManagerCancel => '取消';
+
+  @override
+  String get sourceManagerDelete => '删除';
+
+  @override
+  String get sourceManagerDeleteConfirmTitle => '删除自定义源？';
+
+  @override
+  String sourceManagerDeleteConfirmBody(String name) {
+    return '将删除自定义源「$name」。';
+  }
+
+  @override
+  String get sourceManagerEmpty => '暂无自定义源';
+
+  @override
+  String get sourceManagerEmptyHint => '导入 JSON 源配置后，会注册到源列表中。';
+
+  @override
+  String sourceManagerImportSuccess(String name) {
+    return '已导入：$name';
+  }
+
+  @override
+  String sourceManagerImportFailed(String error) {
+    return '导入失败：$error';
+  }
+
+  @override
+  String sourceManagerDeleteSuccess(String name) {
+    return '已删除：$name';
+  }
+
+  @override
+  String get sourceManagerReadOnly => '内置';
+
+  @override
+  String get themeColorRadish => '萝卜粉';
+
+  @override
+  String get popularRankingTitle => '漫画热度排行';
+
+  @override
+  String get recentUpdatesTitle => '最近更新';
+
+  @override
+  String get popularRankingSubtitle => '全站阅读热度榜';
+
+  @override
+  String get recentUpdatesSubtitle => '最近更新的作品';
+
+  @override
+  String get upscaleManagerTitle => '超分管理器';
+
+  @override
+  String get upscaleManagerSubtitle => 'Windows · 本地超分服务 · 模型与显卡运行依赖';
+
+  @override
+  String get upscaleManagerRealtimeTitle => '启用实时超分';
+
+  @override
+  String get upscaleManagerRealtimeDesc =>
+      '切换开关会写入 LUOBO Read 的实时超分设置；关闭时同时停止超分服务。';
+
+  @override
+  String get upscaleManagerEnabled => '已开启';
+
+  @override
+  String get upscaleManagerDisabled => '已关闭';
+
+  @override
+  String get upscaleManagerServiceTitle => '服务与阅读';
+
+  @override
+  String get upscaleManagerStartServer => '启动超分服务';
+
+  @override
+  String get upscaleManagerStopServer => '停止超分服务';
+
+  @override
+  String get upscaleManagerOpenTestPage => '打开测试页';
+
+  @override
+  String get upscaleManagerOpenModelsDir => '打开模型目录';
+
+  @override
+  String get upscaleManagerServerRunning => '超分服务：运行中（http://127.0.0.1:8765/）';
+
+  @override
+  String get upscaleManagerServerStopped => '超分服务：未运行';
+
+  @override
+  String get upscaleManagerPythonChecking => 'Python：检测中...';
+
+  @override
+  String upscaleManagerPythonFound(String path) {
+    return 'Python：$path';
+  }
+
+  @override
+  String get upscaleManagerPythonMissing => 'Python：未找到（请点击“安装 Python”）';
+
+  @override
+  String get upscaleManagerEnvTitle => '环境、模型与显卡依赖';
+
+  @override
+  String get upscaleManagerInstallRuntime => '检测显卡并安装运行依赖';
+
+  @override
+  String get upscaleManagerSetupModels => '安装依赖 / 校验模型';
+
+  @override
+  String get upscaleManagerInstallPython => '安装 Python（如缺失）';
+
+  @override
+  String get upscaleManagerCleanup => '清理无用文件';
+
+  @override
+  String get upscaleManagerCheckEnv => '环境检查';
+
+  @override
+  String get upscaleManagerGpuChecking => '显卡：检测中...';
+
+  @override
+  String get upscaleManagerGpuNotFound => '显卡：未检测到';
+
+  @override
+  String upscaleManagerGpuNvidia(String name) {
+    return '显卡：$name（NVIDIA，CUDA 后端）';
+  }
+
+  @override
+  String upscaleManagerGpuAmd(String name) {
+    return '显卡：$name（AMD，已内置 DirectML 运行时）';
+  }
+
+  @override
+  String upscaleManagerGpuOther(String name) {
+    return '显卡：$name（使用 DirectML / TensorRT 自动选择）';
+  }
+
+  @override
+  String get upscaleManagerLogTitle => '运行日志';
+
+  @override
+  String get upscaleManagerClear => '清空';
+
+  @override
+  String get upscaleManagerLoadServerLog => '载入服务日志';
+
+  @override
+  String get upscaleManagerNoPythonTitle => '未找到 Python';
+
+  @override
+  String get upscaleManagerNoPythonContent =>
+      '请先点击“安装 Python（如缺失）”，或自行安装 Python 3.10+。';
+
+  @override
+  String upscaleManagerPythonExists(String path) {
+    return '已安装 Python：$path';
+  }
+
+  @override
+  String get upscaleManagerInstallingPython =>
+      '通过 winget 安装 Python 3.12（可能需要几分钟）...';
+
+  @override
+  String upscaleManagerPythonInstallFailed(int code) {
+    return '自动安装未成功（退出码 $code），可手动安装：https://www.python.org/downloads/windows/';
+  }
+
+  @override
+  String get upscaleManagerWingetMissing => '未找到 winget，无法自动安装 Python。';
+
+  @override
+  String get upscaleManagerServerAlreadyRunning =>
+      '超分服务已经在运行：http://127.0.0.1:8765/';
+
+  @override
+  String get upscaleManagerServerStarting => '正在启动超分服务（端口 8765），首次加载模型需要数秒...';
+
+  @override
+  String get upscaleManagerServerStarted => '超分服务已启动：http://127.0.0.1:8765/';
+
+  @override
+  String get upscaleManagerEngineReleased =>
+      '已释放应用内 DirectML 超分引擎，避免与本地超分服务同时占用显存。';
+
+  @override
+  String get upscaleManagerSingleEngineNote =>
+      '电脑端阅读与手机端共用此超分服务，只保留一个 DirectML 超分引擎。';
+
+  @override
+  String get upscaleManagerServerStartTimeout => '超分服务启动超时，请查看服务日志。';
+
+  @override
+  String upscaleManagerServerStoppedLog(int pid) {
+    return '已停止超分服务（PID $pid）。';
+  }
+
+  @override
+  String upscaleManagerServerStopFailed(String error) {
+    return '停止超分服务失败：$error';
+  }
+
+  @override
+  String get upscaleManagerServerNotRunning => '超分服务当前未运行。';
+
+  @override
+  String upscaleManagerStartFailed(String error) {
+    return '启动超分服务失败：$error';
+  }
+
+  @override
+  String get upscaleManagerNoInference => '找不到 inference 目录（缺少 aji.dll）。';
+
+  @override
+  String get upscaleManagerNoServerScript => '找不到超分服务脚本：server/server.py';
+
+  @override
+  String get upscaleManagerUpscaleOnLog => '已开启实时超分（已写入 LUOBO Read 设置）。';
+
+  @override
+  String get upscaleManagerUpscaleOffLog => '已关闭实时超分（已写入 LUOBO Read 设置）。';
+
+  @override
+  String get upscaleManagerStoppingServer => '正在同时停止超分服务...';
+
+  @override
+  String upscaleManagerTaskDone(String label) {
+    return '$label 完成';
+  }
+
+  @override
+  String upscaleManagerTaskExit(String label, int code) {
+    return '$label 结束（退出码 $code）';
+  }
+
+  @override
+  String upscaleManagerTaskStartFailed(String label, String error) {
+    return '$label 启动失败：$error';
+  }
+
+  @override
+  String get upscaleManagerAutoCleanup => '安装完成，自动检测并清理当前显卡用不到的文件...';
+
+  @override
+  String upscaleManagerReady(String path) {
+    return '超分管理器已就绪。目录：$path';
+  }
+
+  @override
+  String get upscaleManagerNoServerLog => '暂无服务日志。';
+
+  @override
+  String get upscaleManagerServerLogLoaded => '已载入服务日志。';
+
+  @override
+  String upscaleManagerTestPageFailed(String error) {
+    return '打开测试页失败：$error';
+  }
+
+  @override
+  String get upscaleManagerWindowsOnly => '超分管理器仅支持 Windows 桌面端。';
+
+  @override
+  String upscaleManagerModelsPath(String path) {
+    return '模型目录：$path';
+  }
+
+  @override
+  String get userGuideTitle => '使用说明';
+
+  @override
+  String get userGuideSubtitle => 'LUOBO Read 快速指南';
+
+  @override
+  String get userGuideIntro =>
+      '欢迎使用 LUOBO Read。本指南会带你快速了解漫画与轻小说阅读、桌面端快捷键、手机连接电脑书库以及 AI 实时超分。';
+
+  @override
+  String get userGuideQuickStartTitle => '快速上手';
+
+  @override
+  String get userGuideQuickStartBody =>
+      '• 首页可浏览拷贝漫画与热辣漫画，使用搜索框按名称查找作品。\n• 收藏喜欢的作品后，可在「书架」中随时打开；「最近阅读」会记录阅读进度，点击即可继续。\n• 本地漫画与 EPUB 轻小说可从书库导入，也支持通过系统分享或文件打开方式直接导入应用。\n• Windows 与 Android 双端可用，界面会按屏幕宽度自动适配。';
+
+  @override
+  String get userGuideDesktopTitle => '桌面端操作';
+
+  @override
+  String get userGuideDesktopBody =>
+      '• 全局返回：按 Esc、Alt+← 或鼠标侧键。\n• 阅读器翻页：方向键、Space（下一页）、Shift+Space（上一页）或鼠标滚轮。\n• 阅读器工具栏：按 F 或 M 键开关。\n• 列表支持鼠标拖拽滚动，PC 宽屏下页面内容会自动居中显示。';
+
+  @override
+  String get userGuideRemoteLibraryTitle => '手机连接电脑书库';
+
+  @override
+  String get userGuideRemoteLibraryBody =>
+      '• 电脑端启动后会自动开启书库服务（默认端口 8766），手机与电脑在同一局域网时即可访问。\n• 在电脑端查看书库访问地址与令牌；在手机端填写「局域网地址」与「远程地址（如 Tailscale）」，并开启「按网络自动切换」。\n• 在家优先使用局域网地址（如 http://192.168.x.x:8766/t/令牌），外出自动切换到 Tailscale 地址（如 http://100.x.x.x:8766/t/令牌），已导入的电脑书库漫画无需重新导入。\n• 如手机无法连接，请确认电脑防火墙已放行 8766 端口，且手机与电脑处于同一局域网或均已连接 Tailscale。';
+
+  @override
+  String get userGuideUpscaleTitle => 'AI 实时超分';
+
+  @override
+  String get userGuideUpscaleBody =>
+      '• Windows 端提供 DirectML（AMD / Intel / NVIDIA 全显卡通用）与 NVIDIA（CUDA / TensorRT 加速）两个版本，请按显卡选择对应的安装包。\n• 超分模型位于程序目录的 models 文件夹，请勿删除；超分管理器（超分服务）默认使用 8765 端口。\n• 超分模型来源于开源项目 the-database/MangaJaNai：https://github.com/the-database/MangaJaNai\n• 手机端可填写超分的局域网地址与远程地址，并启用自动切换，网络策略与电脑书库一致。\n• 首次运行超分需要加载模型，耗时略长，后续会明显加快。';
+
+  @override
+  String get userGuideFaqTitle => '常见问题与反馈';
+
+  @override
+  String get userGuideFaqBody =>
+      '• 无法连接电脑服务：检查防火墙是否放行 8765（超分）与 8766（书库）端口，并确认地址与令牌填写正确。\n• 模型缺失：请勿删除 models 目录，可从安装包重新覆盖该目录。\n• 开源许可：本项目基于 Kira（MIT）并保留其版权声明，第三方依赖许可可在「关于 - 开源许可」中查看。\n• 源代码：https://github.com/Kirin0-ay/LUOBO_Readzzz\n• 问题反馈：https://github.com/Kirin0-ay/LUOBO_Readzzz/issues';
+
+  @override
+  String get userGuideStartButton => '我已了解，开始使用';
+
+  @override
+  String get userGuideBackButton => '返回';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -4726,6 +5398,156 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get comicTabLabel => '漫畫';
+
+  @override
+  String get bookshelfFavoriteTab => '收藏';
+
+  @override
+  String get bookshelfFavoriteEmptyTitle => '還沒有收藏漫畫';
+
+  @override
+  String get bookshelfFavoriteEmptySubtitle => '在漫畫或輕小說詳情頁點擊「收藏」後會顯示在這裡';
+
+  @override
+  String get bookshelfFavoriteNovelEmptyTitle => '還沒有收藏輕小說';
+
+  @override
+  String get remoteLibraryTitle => '電腦書庫';
+
+  @override
+  String get remoteLibraryDesktopEntryTitle => '手機存取電腦書庫';
+
+  @override
+  String get remoteLibraryDesktopEntryRunning => '服務執行中，點擊查看連線位址';
+
+  @override
+  String get remoteLibraryDesktopEntryStopped => '服務未啟動，點擊開啟';
+
+  @override
+  String get remoteLibraryAddressTitle => '連線位址';
+
+  @override
+  String get remoteLibraryAddressHint =>
+      '在手機端 LUOBO Read 的「本地 → 電腦書庫」中填寫下面的位址。同一 Wi-Fi 用區域網路位址；外網可先連線 Tailscale。';
+
+  @override
+  String get remoteLibraryNoAddress => '未偵測到可用的區域網路位址，請先連線 Wi-Fi 或 Tailscale';
+
+  @override
+  String get remoteLibraryCopy => '複製';
+
+  @override
+  String get remoteLibraryCopied => '已複製連線位址';
+
+  @override
+  String get remoteLibraryStart => '啟動服務';
+
+  @override
+  String get remoteLibraryStop => '停止服務';
+
+  @override
+  String get remoteLibraryClose => '關閉';
+
+  @override
+  String remoteLibraryStartFailed(Object reason) {
+    return '啟動電腦書庫服務失敗：$reason';
+  }
+
+  @override
+  String get remoteLibraryUrlLabel => '電腦位址';
+
+  @override
+  String get remoteLibraryUrlHint => '例如 http://192.168.1.5:8766/t/xxxx';
+
+  @override
+  String get remoteLibraryLanUrlLabel => '區域網路位址';
+
+  @override
+  String get remoteLibraryRemoteUrlLabel => '遠端/Tailscale 位址';
+
+  @override
+  String get remoteLibraryRemoteUrlHint => '例如 http://100.x.x.x:8766/t/xxxx';
+
+  @override
+  String get remoteLibraryAutoSwitch => '依網路自動切換';
+
+  @override
+  String get remoteLibraryAutoSwitchDesc =>
+      '同一 Wi-Fi 優先使用區域網路位址，外出時自動切換到遠端/Tailscale 位址';
+
+  @override
+  String get remoteLibraryModeLan => '目前已連線：區域網路';
+
+  @override
+  String get remoteLibraryModeRemote => '目前已連線：遠端/Tailscale';
+
+  @override
+  String get remoteLibraryModeUnknown => '目前連線：未偵測';
+
+  @override
+  String get remoteLibraryDetectNow => '立即重新偵測';
+
+  @override
+  String get remoteLibraryConnect => '連線';
+
+  @override
+  String get remoteLibraryDisconnect => '中斷連線';
+
+  @override
+  String get remoteLibraryRefresh => '重新整理';
+
+  @override
+  String get remoteLibraryEditAddress => '修改位址';
+
+  @override
+  String get remoteLibrarySetupHint =>
+      '在電腦端 LUOBO Read 的「本地 → 手機存取電腦書庫」中複製連線位址並填寫到這裡';
+
+  @override
+  String get remoteLibraryEmptyTitle => '電腦書庫裡沒有漫畫';
+
+  @override
+  String get remoteLibraryEmptySubtitle => '請先在電腦端 LUOBO Read 匯入或下載本地漫畫';
+
+  @override
+  String remoteLibraryChapterCount(Object count) {
+    return '$count 話';
+  }
+
+  @override
+  String get remoteLibraryLoadingComic => '正在準備章節…';
+
+  @override
+  String remoteLibrarySyncFailed(Object reason) {
+    return '讀取電腦漫畫失敗：$reason';
+  }
+
+  @override
+  String remoteLibraryConnectFailed(Object reason) {
+    return '連線電腦書庫失敗：$reason';
+  }
+
+  @override
+  String get remoteLibraryNoChapters => '這部漫畫在電腦上沒有可閱讀的章節';
+
+  @override
+  String get comicFavoriteAdded => '已收藏';
+
+  @override
+  String get comicFavoriteUpdateBadge => '更新';
+
+  @override
+  String comicFavoriteProgress(Object read, Object total) {
+    return '$read/$total話';
+  }
+
+  @override
+  String comicFavoriteProgressRead(Object read) {
+    return '$read話';
+  }
+
+  @override
+  String get comicFavoriteRemoved => '已取消收藏';
 
   @override
   String get novelTitle => '輕小說';
@@ -4845,6 +5667,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get rankingNoComics => '暫無漫畫';
 
   @override
+  String get rankingCountryFilter => '國家';
+
+  @override
   String get moreButton => '更多';
 
   @override
@@ -4888,6 +5713,12 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get homeSourceCopy => '拷貝';
+
+  @override
+  String get homeSourceSettingTitle => '首頁資料來源';
+
+  @override
+  String get homeSourceSettingSubtitle => '點擊切換漫畫首頁來源（熱辣 / 拷貝）';
 
   @override
   String get switchToHotSource => '切換到熱辣源';
@@ -5103,6 +5934,15 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get hotSearchTitle => '熱門搜尋';
+
+  @override
+  String get randomRecommendTitle => '隨機推薦';
+
+  @override
+  String get randomRecommendSubtitle => '從熱門前 500 名隨機挑選';
+
+  @override
+  String get searchKeyboardHint => '↑↓←→ 選擇 · Enter 開啟 · Esc 返回 · Ctrl+F 搜尋';
 
   @override
   String get allTagsTitle => '全部標籤';
@@ -6989,6 +7829,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get readerDoublePageCoverAlone => '首頁單獨顯示';
 
   @override
+  String get readerSplitWideSpreads => '雙頁圖按單頁顯示';
+
+  @override
+  String get readerSplitWideSpreadsDesc =>
+      '單頁翻頁時把整張雙頁跨頁圖拆成兩頁顯示：右半為第一頁，左半為第二頁；雙頁模式仍並排顯示';
+
+  @override
   String get readerLongPressZoom => '長按縮放';
 
   @override
@@ -7099,6 +7946,50 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get readerUpscaleServerSave => '儲存';
+
+  @override
+  String get readerUpscaleServerLan => '區域網路伺服器位址';
+
+  @override
+  String get readerUpscaleServerLanHint =>
+      '例如 http://192.168.1.10:8765（同一 Wi-Fi 優先）';
+
+  @override
+  String get readerUpscaleServerRemote => '遠端/Tailscale 伺服器位址';
+
+  @override
+  String get readerUpscaleServerRemoteHint =>
+      '例如 http://100.x.x.x:8765（外出時自動切換）';
+
+  @override
+  String get readerUpscaleServerAutoSwitch => '依網路自動切換';
+
+  @override
+  String get readerUpscaleServerAutoSwitchDesc =>
+      '區域網路位址可用時優先使用，失敗後自動切換到遠端/Tailscale 位址';
+
+  @override
+  String get readerUpscaleModeLan => '目前已連線：區域網路';
+
+  @override
+  String get readerUpscaleModeRemote => '目前已連線：遠端/Tailscale';
+
+  @override
+  String get readerUpscaleModeUnknown => '目前連線：未偵測/未連線';
+
+  @override
+  String get readerUpscaleDetectNow => '立即偵測切換';
+
+  @override
+  String readerUpscaleActiveAddress(String url) {
+    return '目前位址：$url';
+  }
+
+  @override
+  String get readerAutoCropMargins => '自動裁白邊黑邊';
+
+  @override
+  String get readerAutoCropMarginsDesc => '自動辨識掃描頁四周的白邊與黑邊，依手機螢幕可容納範圍裁剪並保留少量邊距';
 
   @override
   String get offButton => '關閉';
@@ -8641,7 +9532,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get epubEmptyLibrary => '尚未匯入 EPUB';
 
   @override
-  String get epubImportBook => '匯入 EPUB';
+  String get epubImportBook => '匯入 EPUB/漫畫';
 
   @override
   String get epubImportMode => '匯入方式';
@@ -8696,6 +9587,111 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String epubImportBatchProgress(int current, int total) {
     return '正在匯入 EPUB（$current/$total）…';
   }
+
+  @override
+  String get importMenuTitle => '匯入漫畫';
+
+  @override
+  String get importButton => '匯入';
+
+  @override
+  String get importFilesSubtitle => '選擇 EPUB、ZIP 或 CBZ 檔案';
+
+  @override
+  String get comicFolderImport => '匯入漫畫資料夾';
+
+  @override
+  String get comicFolderImportSubtitle => '選擇資料夾，自動讀取子資料夾、ZIP 或圖片';
+
+  @override
+  String get lastReadPosition => '上次閱讀位置';
+
+  @override
+  String get lastReadNoRecord => '還沒有閱讀記錄';
+
+  @override
+  String get comicFolderRefresh => '重新整理資料夾';
+
+  @override
+  String get comicFolderDelete => '刪除資料夾';
+
+  @override
+  String get comicFolderDeleteTitle => '刪除漫畫資料夾';
+
+  @override
+  String comicFolderDeleteConfirm(String name) {
+    return '將從本地漫畫中移除「$name」及其應用內記錄，不會刪除原資料夾中的漫畫檔案。';
+  }
+
+  @override
+  String comicFolderDeleteSuccess(String name) {
+    return '已移除「$name」分組';
+  }
+
+  @override
+  String get comicFolderRefreshing => '正在重新整理資料夾…';
+
+  @override
+  String comicFolderRefreshSuccess(int count) {
+    return '已重新整理，共 $count 部漫畫';
+  }
+
+  @override
+  String comicFolderComicCount(int count) {
+    return '$count 部';
+  }
+
+  @override
+  String get comicFolderScanning => '正在掃描漫畫資料夾…';
+
+  @override
+  String comicFolderImportProgress(int current, int total) {
+    return '正在匯入漫畫（$current/$total）…';
+  }
+
+  @override
+  String get comicFolderNoZips => '所選資料夾內沒有找到 ZIP/CBZ 或圖片漫畫';
+
+  @override
+  String get comicFolderNotFound => '所選資料夾不存在或無法讀取';
+
+  @override
+  String comicFolderImportFailed(String reason) {
+    return '匯入漫畫資料夾失敗：$reason';
+  }
+
+  @override
+  String comicFolderImportPartial(int total, int failed) {
+    return '已處理 $total 部漫畫，$failed 部匯入失敗';
+  }
+
+  @override
+  String get comicZipImporting => '正在匯入漫畫…';
+
+  @override
+  String comicZipImportBatchProgress(int current, int total) {
+    return '正在匯入漫畫（$current/$total）…';
+  }
+
+  @override
+  String comicZipImportSuccess(int count) {
+    return '已匯入 $count 部漫畫到本地漫畫';
+  }
+
+  @override
+  String get comicZipEmpty => '壓縮檔內沒有可讀取的漫畫圖片';
+
+  @override
+  String get comicZipCorrupted => 'ZIP 壓縮檔已損壞或格式不支援';
+
+  @override
+  String get comicZipTooLarge => '壓縮檔過大，無法匯入';
+
+  @override
+  String get comicZipIoError => '無法寫入本地漫畫目錄';
+
+  @override
+  String get localZipComicSubtitle => '本地匯入';
 
   @override
   String epubImportBatchFailure(int total, int failed) {
@@ -8784,7 +9780,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get epubSourceFileUnavailable => '無法讀取所選檔案，請選擇可存取的本機 EPUB 檔案。';
 
   @override
-  String get epubUnsupportedFile => '請選擇 .epub 檔案。';
+  String get epubUnsupportedFile => '請選擇 .epub、.zip 或 .cbz 檔案。';
 
   @override
   String get epubErrorDrm => '此 EPUB 受 DRM 保護，無法匯入或閱讀。';
@@ -9343,4 +10339,352 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get accountViewCopiedToast => '已複製';
+
+  @override
+  String get sourceManagerTitle => '漫畫源管理';
+
+  @override
+  String get sourceManagerSubtitle => '內建熱辣/拷貝，可匯入自訂源設定';
+
+  @override
+  String get sourceManagerBuiltIn => '內建源';
+
+  @override
+  String get sourceManagerCustom => '自訂源';
+
+  @override
+  String get sourceManagerImportTitle => '匯入自訂漫畫源';
+
+  @override
+  String get sourceManagerImportHint => '貼上 JSON 源設定';
+
+  @override
+  String get sourceManagerConfigFormatHint =>
+      '設定格式：format / id / displayName / apiHosts / imageHosts / endpoints';
+
+  @override
+  String get sourceManagerImportAction => '匯入';
+
+  @override
+  String get sourceManagerCancel => '取消';
+
+  @override
+  String get sourceManagerDelete => '刪除';
+
+  @override
+  String get sourceManagerDeleteConfirmTitle => '刪除自訂源？';
+
+  @override
+  String sourceManagerDeleteConfirmBody(String name) {
+    return '將刪除自訂源「$name」。';
+  }
+
+  @override
+  String get sourceManagerEmpty => '暫無自訂源';
+
+  @override
+  String get sourceManagerEmptyHint => '匯入 JSON 源設定後，會註冊到源列表中。';
+
+  @override
+  String sourceManagerImportSuccess(String name) {
+    return '已匯入：$name';
+  }
+
+  @override
+  String sourceManagerImportFailed(String error) {
+    return '匯入失敗：$error';
+  }
+
+  @override
+  String sourceManagerDeleteSuccess(String name) {
+    return '已刪除：$name';
+  }
+
+  @override
+  String get sourceManagerReadOnly => '內建';
+
+  @override
+  String get themeColorRadish => '蘿蔔粉';
+
+  @override
+  String get popularRankingTitle => '漫畫熱度排行';
+
+  @override
+  String get recentUpdatesTitle => '最近更新';
+
+  @override
+  String get popularRankingSubtitle => '全站閱讀熱度榜';
+
+  @override
+  String get recentUpdatesSubtitle => '最近更新的作品';
+
+  @override
+  String get upscaleManagerTitle => '超分管理器';
+
+  @override
+  String get upscaleManagerSubtitle => 'Windows · 本機超分服務 · 模型與顯卡執行依賴';
+
+  @override
+  String get upscaleManagerRealtimeTitle => '啟用即時超分';
+
+  @override
+  String get upscaleManagerRealtimeDesc =>
+      '切換開關會寫入 LUOBO Read 的即時超分設定；關閉時同時停止超分服務。';
+
+  @override
+  String get upscaleManagerEnabled => '已開啟';
+
+  @override
+  String get upscaleManagerDisabled => '已關閉';
+
+  @override
+  String get upscaleManagerServiceTitle => '服務與閱讀';
+
+  @override
+  String get upscaleManagerStartServer => '啟動超分服務';
+
+  @override
+  String get upscaleManagerStopServer => '停止超分服務';
+
+  @override
+  String get upscaleManagerOpenTestPage => '開啟測試頁';
+
+  @override
+  String get upscaleManagerOpenModelsDir => '開啟模型目錄';
+
+  @override
+  String get upscaleManagerServerRunning => '超分服務：執行中（http://127.0.0.1:8765/）';
+
+  @override
+  String get upscaleManagerServerStopped => '超分服務：未執行';
+
+  @override
+  String get upscaleManagerPythonChecking => 'Python：偵測中...';
+
+  @override
+  String upscaleManagerPythonFound(String path) {
+    return 'Python：$path';
+  }
+
+  @override
+  String get upscaleManagerPythonMissing => 'Python：未找到（請點擊「安裝 Python」）';
+
+  @override
+  String get upscaleManagerEnvTitle => '環境、模型與顯卡依賴';
+
+  @override
+  String get upscaleManagerInstallRuntime => '偵測顯卡並安裝執行依賴';
+
+  @override
+  String get upscaleManagerSetupModels => '安裝依賴 / 校驗模型';
+
+  @override
+  String get upscaleManagerInstallPython => '安裝 Python（如缺失）';
+
+  @override
+  String get upscaleManagerCleanup => '清理無用檔案';
+
+  @override
+  String get upscaleManagerCheckEnv => '環境檢查';
+
+  @override
+  String get upscaleManagerGpuChecking => '顯卡：偵測中...';
+
+  @override
+  String get upscaleManagerGpuNotFound => '顯卡：未偵測到';
+
+  @override
+  String upscaleManagerGpuNvidia(String name) {
+    return '顯卡：$name（NVIDIA，CUDA 後端）';
+  }
+
+  @override
+  String upscaleManagerGpuAmd(String name) {
+    return '顯卡：$name（AMD，已內建 DirectML 執行環境）';
+  }
+
+  @override
+  String upscaleManagerGpuOther(String name) {
+    return '顯卡：$name（使用 DirectML / TensorRT 自動選擇）';
+  }
+
+  @override
+  String get upscaleManagerLogTitle => '執行日誌';
+
+  @override
+  String get upscaleManagerClear => '清空';
+
+  @override
+  String get upscaleManagerLoadServerLog => '載入服務日誌';
+
+  @override
+  String get upscaleManagerNoPythonTitle => '未找到 Python';
+
+  @override
+  String get upscaleManagerNoPythonContent =>
+      '請先點擊「安裝 Python（如缺失）」，或自行安裝 Python 3.10+。';
+
+  @override
+  String upscaleManagerPythonExists(String path) {
+    return '已安裝 Python：$path';
+  }
+
+  @override
+  String get upscaleManagerInstallingPython =>
+      '透過 winget 安裝 Python 3.12（可能需要數分鐘）...';
+
+  @override
+  String upscaleManagerPythonInstallFailed(int code) {
+    return '自動安裝未成功（結束碼 $code），可手動安裝：https://www.python.org/downloads/windows/';
+  }
+
+  @override
+  String get upscaleManagerWingetMissing => '未找到 winget，無法自動安裝 Python。';
+
+  @override
+  String get upscaleManagerServerAlreadyRunning =>
+      '超分服務已在執行：http://127.0.0.1:8765/';
+
+  @override
+  String get upscaleManagerServerStarting => '正在啟動超分服務（連接埠 8765），首次載入模型需要數秒...';
+
+  @override
+  String get upscaleManagerServerStarted => '超分服務已啟動：http://127.0.0.1:8765/';
+
+  @override
+  String get upscaleManagerEngineReleased =>
+      '已釋放應用內 DirectML 超分引擎，避免與本地超分服務同時佔用顯存。';
+
+  @override
+  String get upscaleManagerSingleEngineNote =>
+      '電腦端閱讀與手機端共用此超分服務，只保留一個 DirectML 超分引擎。';
+
+  @override
+  String get upscaleManagerServerStartTimeout => '超分服務啟動逾時，請查看服務日誌。';
+
+  @override
+  String upscaleManagerServerStoppedLog(int pid) {
+    return '已停止超分服務（PID $pid）。';
+  }
+
+  @override
+  String upscaleManagerServerStopFailed(String error) {
+    return '停止超分服務失敗：$error';
+  }
+
+  @override
+  String get upscaleManagerServerNotRunning => '超分服務目前未執行。';
+
+  @override
+  String upscaleManagerStartFailed(String error) {
+    return '啟動超分服務失敗：$error';
+  }
+
+  @override
+  String get upscaleManagerNoInference => '找不到 inference 目錄（缺少 aji.dll）。';
+
+  @override
+  String get upscaleManagerNoServerScript => '找不到超分服務腳本：server/server.py';
+
+  @override
+  String get upscaleManagerUpscaleOnLog => '已開啟即時超分（已寫入 LUOBO Read 設定）。';
+
+  @override
+  String get upscaleManagerUpscaleOffLog => '已關閉即時超分（已寫入 LUOBO Read 設定）。';
+
+  @override
+  String get upscaleManagerStoppingServer => '正在同時停止超分服務...';
+
+  @override
+  String upscaleManagerTaskDone(String label) {
+    return '$label 完成';
+  }
+
+  @override
+  String upscaleManagerTaskExit(String label, int code) {
+    return '$label 結束（結束碼 $code）';
+  }
+
+  @override
+  String upscaleManagerTaskStartFailed(String label, String error) {
+    return '$label 啟動失敗：$error';
+  }
+
+  @override
+  String get upscaleManagerAutoCleanup => '安裝完成，自動偵測並清理目前顯卡用不到的檔案...';
+
+  @override
+  String upscaleManagerReady(String path) {
+    return '超分管理器已就緒。目錄：$path';
+  }
+
+  @override
+  String get upscaleManagerNoServerLog => '暫無服務日誌。';
+
+  @override
+  String get upscaleManagerServerLogLoaded => '已載入服務日誌。';
+
+  @override
+  String upscaleManagerTestPageFailed(String error) {
+    return '開啟測試頁失敗：$error';
+  }
+
+  @override
+  String get upscaleManagerWindowsOnly => '超分管理器僅支援 Windows 桌面端。';
+
+  @override
+  String upscaleManagerModelsPath(String path) {
+    return '模型目錄：$path';
+  }
+
+  @override
+  String get userGuideTitle => '使用說明';
+
+  @override
+  String get userGuideSubtitle => 'LUOBO Read 快速指南';
+
+  @override
+  String get userGuideIntro =>
+      '歡迎使用 LUOBO Read。本指南會帶你快速了解漫畫與輕小說閱讀、桌面端快捷鍵、手機連線電腦書庫以及 AI 即時超分。';
+
+  @override
+  String get userGuideQuickStartTitle => '快速上手';
+
+  @override
+  String get userGuideQuickStartBody =>
+      '• 首頁可瀏覽拷貝漫畫與熱辣漫畫，使用搜尋框按名稱尋找作品。\n• 收藏喜歡的作品後，可在「書架」中隨時開啟；「最近閱讀」會記錄閱讀進度，點擊即可繼續。\n• 本地漫畫與 EPUB 輕小說可從書庫匯入，也支援透過系統分享或檔案開啟方式直接匯入應用。\n• Windows 與 Android 雙端可用，介面會依螢幕寬度自動適配。';
+
+  @override
+  String get userGuideDesktopTitle => '桌面端操作';
+
+  @override
+  String get userGuideDesktopBody =>
+      '• 全域返回：按 Esc、Alt+← 或滑鼠側鍵。\n• 閱讀器翻頁：方向鍵、Space（下一頁）、Shift+Space（上一頁）或滑鼠滾輪。\n• 閱讀器工具列：按 F 或 M 鍵開關。\n• 列表支援滑鼠拖曳捲動，PC 寬螢幕下頁面內容會自動置中顯示。';
+
+  @override
+  String get userGuideRemoteLibraryTitle => '手機連線電腦書庫';
+
+  @override
+  String get userGuideRemoteLibraryBody =>
+      '• 電腦端啟動後會自動開啟書庫服務（預設埠 8766），手機與電腦在同一區域網路時即可存取。\n• 在電腦端查看書庫存取位址與權杖；在手機端填寫「區域網路位址」與「遠端位址（如 Tailscale）」，並開啟「依網路自動切換」。\n• 在家優先使用區域網路位址（如 http://192.168.x.x:8766/t/權杖），外出自動切換到 Tailscale 位址（如 http://100.x.x.x:8766/t/權杖），已匯入的電腦書庫漫畫無需重新匯入。\n• 如手機無法連線，請確認電腦防火牆已放行 8766 埠，且手機與電腦處於同一區域網路或均已連線 Tailscale。';
+
+  @override
+  String get userGuideUpscaleTitle => 'AI 即時超分';
+
+  @override
+  String get userGuideUpscaleBody =>
+      '• Windows 端提供 DirectML（AMD / Intel / NVIDIA 全顯卡通用）與 NVIDIA（CUDA / TensorRT 加速）兩個版本，請依顯卡選擇對應的安裝包。\n• 超分模型位於程式目錄的 models 資料夾，請勿刪除；超分管理器（超分服務）預設使用 8765 埠。\n• 超分模型來源於開源專案 the-database/MangaJaNai：https://github.com/the-database/MangaJaNai\n• 手機端可填寫超分的區域網路位址與遠端位址，並啟用自動切換，網路策略與電腦書庫一致。\n• 首次執行超分需要載入模型，耗時略長，後續會明顯加快。';
+
+  @override
+  String get userGuideFaqTitle => '常見問題與回饋';
+
+  @override
+  String get userGuideFaqBody =>
+      '• 無法連線電腦服務：檢查防火牆是否放行 8765（超分）與 8766（書庫）埠，並確認位址與權杖填寫正確。\n• 模型缺失：請勿刪除 models 目錄，可從安裝包重新覆蓋該目錄。\n• 開源授權：本專案基於 Kira（MIT）並保留其版權聲明，第三方依賴授權可在「關於 - 開源授權」中查看。\n• 原始碼：https://github.com/Kirin0-ay/LUOBO_Readzzz\n• 問題回饋：https://github.com/Kirin0-ay/LUOBO_Readzzz/issues';
+
+  @override
+  String get userGuideStartButton => '我已了解，開始使用';
+
+  @override
+  String get userGuideBackButton => '返回';
 }

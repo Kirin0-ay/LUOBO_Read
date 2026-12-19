@@ -161,17 +161,17 @@ enum AppUpdateStatus { idle, checking, available, latest, failed }
 
 class AppUpdateService {
   static const _latestReleaseUrl =
-      'https://api.github.com/repos/caolib/kira/releases/latest';
+      'https://api.github.com/repos/Kirin0-ay/LUOBO_Readzzz/releases/latest';
   static const _ciReleaseUrl =
-      'https://api.github.com/repos/caolib/kira/releases/tags/CI';
+      'https://api.github.com/repos/Kirin0-ay/LUOBO_Readzzz/releases/tags/CI';
   static const _iosBetaReleaseUrl =
-      'https://api.github.com/repos/caolib/kira/releases/tags/ios-build';
+      'https://api.github.com/repos/Kirin0-ay/LUOBO_Readzzz/releases/tags/ios-build';
   static final Dio _dio = AppDio.create(
     source: 'app_update',
     options: BaseOptions(
       headers: {
         'Accept': 'application/vnd.github+json',
-        'User-Agent': 'Kira-App',
+        'User-Agent': 'LUOBO-Read-App',
       },
       connectTimeout: const Duration(seconds: 15),
       receiveTimeout: const Duration(seconds: 15),

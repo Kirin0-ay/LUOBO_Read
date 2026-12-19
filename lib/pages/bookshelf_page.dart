@@ -18,6 +18,9 @@ import '../repositories/bookshelf_repository.dart';
 import '../routing/app_router.dart';
 import '../routing/branch_activation.dart';
 import '../theme/app_icon_sizes.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_radius.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_logger.dart';
 import '../utils/bookshelf_read_state.dart';
@@ -35,6 +38,7 @@ import '../widgets/load_more_footer.dart';
 import '../widgets/login_expired_dialog.dart';
 import '../widgets/ordering_tile.dart';
 import '../widgets/update_badge.dart';
+import 'bookshelf_favorites_page.dart';
 import 'home_page.dart';
 import 'local_bookshelf_page.dart';
 import 'novel_bookshelf_page.dart';
@@ -42,10 +46,10 @@ import 'novel_bookshelf_page.dart';
 part 'bookshelf/bookshelf_grids.dart';
 part 'bookshelf/bookshelf_toolbar.dart';
 
-enum BookshelfTab { comic, novel, local }
+enum BookshelfTab { comic, novel, local, favorite }
 
 class BookshelfPage extends StatefulWidget {
-  const BookshelfPage({super.key, this.initialTab = BookshelfTab.comic});
+  const BookshelfPage({super.key, this.initialTab = BookshelfTab.favorite});
 
   final BookshelfTab initialTab;
 
@@ -87,13 +91,12 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
   final _counts = <BookshelfTab, BookshelfTabCount>{};
 
   List<BookshelfTab> get _available => [
-    BookshelfTab.comic,
-    if (widget.showNovel) BookshelfTab.novel,
+    BookshelfTab.favorite,
     BookshelfTab.local,
   ];
 
   BookshelfTab _availableOrComic(BookshelfTab tab) =>
-      !widget.showNovel && tab == BookshelfTab.novel ? BookshelfTab.comic : tab;
+      tab == BookshelfTab.local ? BookshelfTab.local : BookshelfTab.favorite;
 
   TabController _createTabs() {
     final available = _available;
@@ -151,6 +154,7 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
     final available = _available;
     // Count all offline sources without mounting unvisited lists or starting
     // disk I/O for the preloaded, inactive branch.
@@ -159,12 +163,16 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
         : 0;
     String label(BookshelfTab tab) {
       final text = switch (tab) {
+        BookshelfTab.favorite => l10n.bookshelfFavoriteTab,
+        BookshelfTab.local => l10n.bookshelfLocalTab,
         BookshelfTab.comic => l10n.comicTabLabel,
         BookshelfTab.novel => l10n.novelTitle,
-        BookshelfTab.local => l10n.bookshelfLocalTab,
       };
       if (tab == BookshelfTab.local) {
         return localTotal > 0 ? '$text ($localTotal)' : text;
+      }
+      if (tab == BookshelfTab.favorite) {
+        return formatBookshelfTabLabel(text, _counts[tab]);
       }
       return formatBookshelfTabLabel(text, _counts[tab]);
     }
@@ -173,23 +181,61 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
       appBar: AppBar(
         automaticallyImplyLeading: false,
         toolbarHeight: 0,
-        bottom: TabBar(
-          controller: _tabs,
-          labelPadding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-          onTap: (index) => setState(() {
-            _selected = available[index];
-            _visited.add(_selected);
-          }),
-          tabs: [
-            for (final tab in available)
-              Tab(
-                child: Text(
-                  label(tab),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(60),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              4,
+              AppSpacing.lg,
+              8,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: cs.surfaceContainer,
+                borderRadius: AppRadius.fullR,
               ),
-          ],
+              child: TabBar(
+                controller: _tabs,
+                labelPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                ),
+                dividerColor: Colors.transparent,
+                indicatorSize: TabBarIndicatorSize.tab,
+                indicatorPadding: const EdgeInsets.all(4),
+                indicator: BoxDecoration(
+                  color: cs.surfaceBright,
+                  borderRadius: AppRadius.fullR,
+                  boxShadow: AppShadows.sm(cs),
+                ),
+                labelColor: cs.primary,
+                unselectedLabelColor: cs.onSurfaceVariant,
+                labelStyle: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+                unselectedLabelStyle: const TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+                splashBorderRadius: AppRadius.fullR,
+                onTap: (index) => setState(() {
+                  _selected = available[index];
+                  _visited.add(_selected);
+                }),
+                tabs: [
+                  for (final tab in available)
+                    Tab(
+                      child: Text(
+                        label(tab),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
       // 延迟加载未选中的书架，切换后保留已访问页的滚动位置。
@@ -201,6 +247,11 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
               TickerMode(
                 enabled: _selected == tab,
                 child: switch (tab) {
+                  BookshelfTab.favorite => FavoritesPage(
+                    active: _selected == tab,
+                    onCountChanged: (count) => _updateCount(tab, count),
+                  ),
+                  BookshelfTab.local => const LocalBookshelfPage(),
                   BookshelfTab.comic => _ComicBookshelfPage(
                     active: _selected == tab,
                     onCountChanged: (count) => _updateCount(tab, count),
@@ -209,7 +260,6 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
                     active: _selected == tab,
                     onCountChanged: (count) => _updateCount(tab, count),
                   ),
-                  BookshelfTab.local => const LocalBookshelfPage(),
                 },
               )
             else

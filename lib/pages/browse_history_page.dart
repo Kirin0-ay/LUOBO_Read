@@ -51,8 +51,13 @@ part 'browse_history_page_parts/local_history_tab.dart';
 
 class BrowseHistoryPage extends ConsumerStatefulWidget {
   final WidgetBuilder loginPageBuilder;
+  final bool embeddedInShell;
 
-  const BrowseHistoryPage({super.key, required this.loginPageBuilder});
+  const BrowseHistoryPage({
+    super.key,
+    required this.loginPageBuilder,
+    this.embeddedInShell = false,
+  });
 
   @override
   ConsumerState<BrowseHistoryPage> createState() =>
@@ -100,6 +105,7 @@ class _BrowseHistoryPageStateHost extends ConsumerState<BrowseHistoryPage> {
         length: showNovel ? 2 : 1,
         child: Scaffold(
           appBar: AppBar(
+            automaticallyImplyLeading: !widget.embeddedInShell,
             title: Text(
               local ? l10n.localReadingHistoryTitle : l10n.browseHistoryTitle,
             ),

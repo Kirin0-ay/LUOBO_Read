@@ -8,6 +8,7 @@ class ResultScrollListener extends StatefulWidget {
     required this.canScrollUp,
     required this.onCanScrollUpChanged,
     this.onLoadMore,
+    this.autoFillViewport = false,
   });
 
   final Widget child;
@@ -15,17 +16,37 @@ class ResultScrollListener extends StatefulWidget {
   final ValueChanged<bool> onCanScrollUpChanged;
   final VoidCallback? onLoadMore;
 
+  /// 内容不足一屏时自动请求下一页，直到铺满视口或没有更多数据。
+  final bool autoFillViewport;
+
   @override
   State<ResultScrollListener> createState() => _ResultScrollListenerState();
 }
 
 class _ResultScrollListenerState extends State<ResultScrollListener> {
   late bool _canScrollUp = widget.canScrollUp;
+  ScrollMetrics? _lastMetrics;
+  bool _autoFillScheduled = false;
 
   @override
   void didUpdateWidget(covariant ResultScrollListener oldWidget) {
     super.didUpdateWidget(oldWidget);
     _canScrollUp = widget.canScrollUp;
+  }
+
+  void _scheduleAutoFill() {
+    if (_autoFillScheduled) return;
+    _autoFillScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _autoFillScheduled = false;
+      if (!mounted || !widget.autoFillViewport) return;
+      final metrics = _lastMetrics;
+      if (metrics == null) return;
+      if (metrics.pixels <= metrics.minScrollExtent + 0.5 &&
+          metrics.extentAfter < 300) {
+        widget.onLoadMore?.call();
+      }
+    });
   }
 
   void _updateScrollability(ScrollMetrics metrics) {
@@ -44,7 +65,15 @@ class _ResultScrollListenerState extends State<ResultScrollListener> {
       onNotification: (notification) {
         if (notification.depth == 0 &&
             notification.metrics.axis == Axis.vertical) {
-          _updateScrollability(notification.metrics);
+          final metrics = notification.metrics;
+          _updateScrollability(metrics);
+          if (widget.autoFillViewport) {
+            _lastMetrics = metrics;
+            if (metrics.pixels <= metrics.minScrollExtent + 0.5 &&
+                metrics.extentAfter < 300) {
+              _scheduleAutoFill();
+            }
+          }
         }
         return false;
       },

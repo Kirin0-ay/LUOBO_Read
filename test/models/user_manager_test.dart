@@ -123,10 +123,10 @@ void main() {
 
     expect(user.lastNavKey, UserManager.defaultNavKey);
 
-    await user.setLastNavKey('search');
+    await user.setLastNavKey('bookshelf');
     await user.init();
 
-    expect(user.lastNavKey, 'search');
+    expect(user.lastNavKey, 'bookshelf');
   });
 
   test('last nav key falls back to comic when saved key is invalid', () async {

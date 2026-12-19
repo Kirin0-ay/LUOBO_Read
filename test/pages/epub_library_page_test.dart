@@ -207,7 +207,7 @@ Future<void> _pumpLibrary(
 }
 
 Future<void> _chooseCopy(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(FloatingActionButton, '导入 EPUB'));
+  await tester.tap(find.widgetWithText(FloatingActionButton, '导入 EPUB/漫画'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('复制'));
 }
@@ -349,7 +349,7 @@ void main() {
     expect(find.text('还没有导入 EPUB'), findsOneWidget);
 
     // 取消文件选择不弹导入方式，也不写入或导航。
-    await tester.tap(find.widgetWithText(FloatingActionButton, '导入 EPUB'));
+    await tester.tap(find.widgetWithText(FloatingActionButton, '导入 EPUB/漫画'));
     await tester.pumpAndSettle();
     expect(find.text('导入方式'), findsNothing);
     expect(library.importedNames, isEmpty);
@@ -359,7 +359,7 @@ void main() {
       _PickedFile('8.EPUB'),
       _PickedFile('broken.epub'),
       _PickedFile('missing.epub', unavailable: true),
-      _PickedFile('not-a-book.zip'),
+      _PickedFile('not-a-book.txt'),
       _PickedFile('12.epub'),
     ];
     library.importGate = Completer<void>();
@@ -368,7 +368,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(picker.requestedType, FileType.custom);
-    expect(picker.requestedExtensions, ['epub']);
+    expect(picker.requestedExtensions, ['epub', 'zip', 'cbz']);
     expect(
       tester
           .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
@@ -383,7 +383,7 @@ void main() {
     expect(find.text('已处理 5 个文件，3 个导入失败'), findsOneWidget);
     expect(find.textContaining('broken.epub\nEPUB 格式无效'), findsOneWidget);
     expect(find.textContaining('missing.epub\n无法读取所选文件'), findsOneWidget);
-    expect(find.textContaining('not-a-book.zip\n请选择 .epub 文件'), findsOneWidget);
+    expect(find.textContaining('not-a-book.txt\n请选择 .epub、.zip 或 .cbz 文件'), findsOneWidget);
     await tester.tap(find.text('关闭'));
     await tester.pumpAndSettle();
     expect(visits, isEmpty);
@@ -407,7 +407,7 @@ void main() {
     library.links.files = [(name: '链接.epub', path: null, ticket: 'one')];
     library.books.add(_book);
     await _pumpLibrary(tester, library);
-    await tester.tap(find.widgetWithText(FloatingActionButton, '导入 EPUB'));
+    await tester.tap(find.widgetWithText(FloatingActionButton, '导入 EPUB/漫画'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('链接'));
     await tester.pumpAndSettle();
@@ -447,7 +447,7 @@ void main() {
     final gate = Completer<List<EpubFileSelection>>();
     library.links.pickerGate = gate;
     await _pumpLibrary(tester, library);
-    await tester.tap(find.widgetWithText(FloatingActionButton, '导入 EPUB'));
+    await tester.tap(find.widgetWithText(FloatingActionButton, '导入 EPUB/漫画'));
     await tester.pumpAndSettle();
     expect(find.text('导入方式'), findsNothing);
     expect(library.links.discarded, isEmpty);
@@ -617,7 +617,7 @@ void main() {
     final delete = find.widgetWithIcon(IconButton, Icons.delete_outline);
     await tester.longPress(find.text('系列'));
     await tester.pumpAndSettle();
-    expect(find.text('导入 EPUB'), findsNothing);
+    expect(find.text('导入 EPUB/漫画'), findsNothing);
     expect(find.text('已选 1 部'), findsOneWidget);
 
     await tester.tap(find.byTooltip('全选'));
@@ -650,7 +650,7 @@ void main() {
     expect(library.deleted, unorderedEquals([eighth.id, twelfth.id, _book.id]));
     expect(library.books, [keep]);
     expect(library.listCalls, 2);
-    expect(find.text('导入 EPUB'), findsOneWidget);
+    expect(find.text('导入 EPUB/漫画'), findsOneWidget);
     expect(find.text('已删除 2 部作品'), findsOneWidget);
     expect(find.text(keep.title), findsOneWidget);
   });
@@ -779,7 +779,7 @@ void main() {
     expect(find.text('已选 1 部'), findsNothing);
     expect(find.text('多选'), findsNothing);
     expect(
-      find.widgetWithText(FloatingActionButton, '导入 EPUB'),
+      find.widgetWithText(FloatingActionButton, '导入 EPUB/漫画'),
       findsOneWidget,
     );
     expect(library.deleted, isEmpty);

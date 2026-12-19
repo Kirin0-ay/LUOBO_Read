@@ -18,6 +18,82 @@
   "browseHistoryUpdatedAt": "更新於 {time}",
   "@browseHistoryUpdatedAt": {"placeholders": {"time": {"type": "String"}}},
   "comicTabLabel": "漫畫",
+  "bookshelfFavoriteTab": "收藏",
+  "bookshelfFavoriteEmptyTitle": "還沒有收藏漫畫",
+  "bookshelfFavoriteEmptySubtitle": "在漫畫或輕小說詳情頁點擊「收藏」後會顯示在這裡",
+  "bookshelfFavoriteNovelEmptyTitle": "還沒有收藏輕小說",
+  "remoteLibraryTitle": "電腦書庫",
+  "remoteLibraryDesktopEntryTitle": "手機存取電腦書庫",
+  "remoteLibraryDesktopEntryRunning": "服務執行中，點擊查看連線位址",
+  "remoteLibraryDesktopEntryStopped": "服務未啟動，點擊開啟",
+  "remoteLibraryAddressTitle": "連線位址",
+  "remoteLibraryAddressHint": "在手機端 LUOBO Read 的「本地 → 電腦書庫」中填寫下面的位址。同一 Wi-Fi 用區域網路位址；外網可先連線 Tailscale。",
+  "remoteLibraryNoAddress": "未偵測到可用的區域網路位址，請先連線 Wi-Fi 或 Tailscale",
+  "remoteLibraryCopy": "複製",
+  "remoteLibraryCopied": "已複製連線位址",
+  "remoteLibraryStart": "啟動服務",
+  "remoteLibraryStop": "停止服務",
+  "remoteLibraryClose": "關閉",
+  "remoteLibraryStartFailed": "啟動電腦書庫服務失敗：{reason}",
+  "@remoteLibraryStartFailed": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "remoteLibraryUrlLabel": "電腦位址",
+  "remoteLibraryUrlHint": "例如 http://192.168.1.5:8766/t/xxxx",
+  "remoteLibraryLanUrlLabel": "區域網路位址",
+  "remoteLibraryRemoteUrlLabel": "遠端/Tailscale 位址",
+  "remoteLibraryRemoteUrlHint": "例如 http://100.x.x.x:8766/t/xxxx",
+  "remoteLibraryAutoSwitch": "依網路自動切換",
+  "remoteLibraryAutoSwitchDesc": "同一 Wi-Fi 優先使用區域網路位址，外出時自動切換到遠端/Tailscale 位址",
+  "remoteLibraryModeLan": "目前已連線：區域網路",
+  "remoteLibraryModeRemote": "目前已連線：遠端/Tailscale",
+  "remoteLibraryModeUnknown": "目前連線：未偵測",
+  "remoteLibraryDetectNow": "立即重新偵測",
+  "remoteLibraryConnect": "連線",
+  "remoteLibraryDisconnect": "中斷連線",
+  "remoteLibraryRefresh": "重新整理",
+  "remoteLibraryEditAddress": "修改位址",
+  "remoteLibrarySetupHint": "在電腦端 LUOBO Read 的「本地 → 手機存取電腦書庫」中複製連線位址並填寫到這裡",
+  "remoteLibraryEmptyTitle": "電腦書庫裡沒有漫畫",
+  "remoteLibraryEmptySubtitle": "請先在電腦端 LUOBO Read 匯入或下載本地漫畫",
+  "remoteLibraryChapterCount": "{count} 話",
+  "@remoteLibraryChapterCount": {
+    "placeholders": {
+      "count": {}
+    }
+  },
+  "remoteLibraryLoadingComic": "正在準備章節…",
+  "remoteLibrarySyncFailed": "讀取電腦漫畫失敗：{reason}",
+  "@remoteLibrarySyncFailed": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "remoteLibraryConnectFailed": "連線電腦書庫失敗：{reason}",
+  "@remoteLibraryConnectFailed": {
+    "placeholders": {
+      "reason": {}
+    }
+  },
+  "remoteLibraryNoChapters": "這部漫畫在電腦上沒有可閱讀的章節",
+  "comicFavoriteAdded": "已收藏",
+  "comicFavoriteUpdateBadge": "更新",
+  "comicFavoriteProgress": "{read}/{total}話",
+  "@comicFavoriteProgress": {
+    "placeholders": {
+      "read": {},
+      "total": {}
+    }
+  },
+  "comicFavoriteProgressRead": "{read}話",
+  "@comicFavoriteProgressRead": {
+    "placeholders": {
+      "read": {}
+    }
+  },
+  "comicFavoriteRemoved": "已取消收藏",
   "novelTitle": "輕小說",
   "novelDownloadUnavailable": "該卷未下載或本機檔案已損壞，請前往下載中心重新下載。",
   "cacheCategoryNovelHistory": "輕小說閱讀記錄",
@@ -56,6 +132,7 @@
   "rankingNoAuthorWorks": "暫無作者作品",
   "rankingNoThemeWorks": "暫無主題作品",
   "rankingNoComics": "暫無漫畫",
+  "rankingCountryFilter": "國家",
   "moreButton": "更多",
   "dayRank": "日榜",
   "weekRank": "週榜",
@@ -71,6 +148,8 @@
   "switchToCopyHome": "切換到 COPY 首頁",
   "homeSourceHot": "熱辣",
   "homeSourceCopy": "拷貝",
+  "homeSourceSettingTitle": "首頁資料來源",
+  "homeSourceSettingSubtitle": "點擊切換漫畫首頁來源（熱辣 / 拷貝）",
   "switchToHotSource": "切換到熱辣源",
   "switchToCopySource": "切換到拷貝源",
   "localComicsTitle": "本地漫畫",
@@ -229,6 +308,9 @@
   },
   "searchClearTooltip": "清空搜尋內容",
   "hotSearchTitle": "熱門搜尋",
+  "randomRecommendTitle": "隨機推薦",
+  "randomRecommendSubtitle": "從熱門前 500 名隨機挑選",
+  "searchKeyboardHint": "↑↓←→ 選擇 · Enter 開啟 · Esc 返回 · Ctrl+F 搜尋",
   "allTagsTitle": "全部標籤",
   "tagsExpandAll": "展開",
   "tagsCollapseAll": "收起",
@@ -1406,6 +1488,8 @@
   "readerInstantPageTurn": "無動畫翻頁",
   "readerDoublePage": "雙頁模式",
   "readerDoublePageCoverAlone": "首頁單獨顯示",
+  "readerSplitWideSpreads": "雙頁圖按單頁顯示",
+  "readerSplitWideSpreadsDesc": "單頁翻頁時把整張雙頁跨頁圖拆成兩頁顯示：右半為第一頁，左半為第二頁；雙頁模式仍並排顯示",
   "readerLongPressZoom": "長按縮放",
   "readerLongPressZoomDesc": "長按圖片放大，按住移動可查看細節，放開後恢復",
   "readerLongPressZoomPanSensitivity": "拖動靈敏度",
@@ -1452,6 +1536,20 @@
   "readerUpscaleServer": "超分伺服器位址",
   "readerUpscaleServerHint": "如 http://192.168.1.10:8765（手機端填電腦區域網路/Tailscale IP，Windows 本機留空）",
   "readerUpscaleServerSave": "儲存",
+  "readerUpscaleServerLan": "區域網路伺服器位址",
+  "readerUpscaleServerLanHint": "例如 http://192.168.1.10:8765（同一 Wi-Fi 優先）",
+  "readerUpscaleServerRemote": "遠端/Tailscale 伺服器位址",
+  "readerUpscaleServerRemoteHint": "例如 http://100.x.x.x:8765（外出時自動切換）",
+  "readerUpscaleServerAutoSwitch": "依網路自動切換",
+  "readerUpscaleServerAutoSwitchDesc": "區域網路位址可用時優先使用，失敗後自動切換到遠端/Tailscale 位址",
+  "readerUpscaleModeLan": "目前已連線：區域網路",
+  "readerUpscaleModeRemote": "目前已連線：遠端/Tailscale",
+  "readerUpscaleModeUnknown": "目前連線：未偵測/未連線",
+  "readerUpscaleDetectNow": "立即偵測切換",
+  "readerUpscaleActiveAddress": "目前位址：{url}",
+  "@readerUpscaleActiveAddress": {"placeholders": {"url": {"type": "String"}}},
+  "readerAutoCropMargins": "自動裁白邊黑邊",
+  "readerAutoCropMarginsDesc": "自動辨識掃描頁四周的白邊與黑邊，依手機螢幕可容納範圍裁剪並保留少量邊距",
   "offButton": "關閉",
   "readerTimes": "{count} 次",
   "@readerTimes": {
@@ -2410,7 +2508,7 @@
   "bookshelfLocalStateFailed": "摺疊狀態出錯：{error}",
   "epubVolumeNumber": "第 {number} 卷",
   "epubEmptyLibrary": "尚未匯入 EPUB",
-  "epubImportBook": "匯入 EPUB",
+  "epubImportBook": "匯入 EPUB/漫畫",
   "epubImportMode": "匯入方式",
   "epubImportCopy": "複製",
   "epubImportCopyDetail": "在應用程式內儲存副本，不依賴原始檔案。",
@@ -2427,6 +2525,107 @@
   "epubErrorSourceUnavailable": "無法存取連結的原始檔案，可能已移動、刪除或被撤銷授權。",
   "epubImporting": "正在匯入 EPUB…",
   "epubImportBatchProgress": "正在匯入 EPUB（{current}/{total}）…",
+  "importMenuTitle": "匯入漫畫",
+  "importButton": "匯入",
+  "importFilesSubtitle": "選擇 EPUB、ZIP 或 CBZ 檔案",
+  "comicFolderImport": "匯入漫畫資料夾",
+  "comicFolderImportSubtitle": "選擇資料夾，自動讀取子資料夾、ZIP 或圖片",
+  "lastReadPosition": "上次閱讀位置",
+  "lastReadNoRecord": "還沒有閱讀記錄",
+  "comicFolderRefresh": "重新整理資料夾",
+  "comicFolderDelete": "刪除資料夾",
+  "comicFolderDeleteTitle": "刪除漫畫資料夾",
+  "comicFolderDeleteConfirm": "將從本地漫畫中移除「{name}」及其應用內記錄，不會刪除原資料夾中的漫畫檔案。",
+  "@comicFolderDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "comicFolderDeleteSuccess": "已移除「{name}」分組",
+  "@comicFolderDeleteSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "comicFolderRefreshing": "正在重新整理資料夾…",
+  "comicFolderRefreshSuccess": "已重新整理，共 {count} 部漫畫",
+  "@comicFolderRefreshSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "comicFolderComicCount": "{count} 部",
+  "@comicFolderComicCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "comicFolderScanning": "正在掃描漫畫資料夾…",
+  "comicFolderImportProgress": "正在匯入漫畫（{current}/{total}）…",
+  "@comicFolderImportProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "comicFolderNoZips": "所選資料夾內沒有找到 ZIP/CBZ 或圖片漫畫",
+  "comicFolderNotFound": "所選資料夾不存在或無法讀取",
+  "comicFolderImportFailed": "匯入漫畫資料夾失敗：{reason}",
+  "@comicFolderImportFailed": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "comicFolderImportPartial": "已處理 {total} 部漫畫，{failed} 部匯入失敗",
+  "@comicFolderImportPartial": {
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "failed": {
+        "type": "int"
+      }
+    }
+  },
+  "comicZipImporting": "正在匯入漫畫…",
+  "comicZipImportBatchProgress": "正在匯入漫畫（{current}/{total}）…",
+  "@comicZipImportBatchProgress": {
+    "placeholders": {
+      "current": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "comicZipImportSuccess": "已匯入 {count} 部漫畫到本地漫畫",
+  "@comicZipImportSuccess": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "comicZipEmpty": "壓縮檔內沒有可讀取的漫畫圖片",
+  "comicZipCorrupted": "ZIP 壓縮檔已損壞或格式不支援",
+  "comicZipTooLarge": "壓縮檔過大，無法匯入",
+  "comicZipIoError": "無法寫入本地漫畫目錄",
+  "localZipComicSubtitle": "本地匯入",
   "epubImportBatchFailure": "已處理 {total} 個檔案，{failed} 個匯入失敗",
   "epubDeleting": "正在刪除書籍…",
   "epubDeleteTitle": "刪除本機書籍",
@@ -2447,7 +2646,7 @@
   "epubRead": "有閱讀紀錄",
   "epubReadingProgress": "讀至 {percent}%",
   "epubSourceFileUnavailable": "無法讀取所選檔案，請選擇可存取的本機 EPUB 檔案。",
-  "epubUnsupportedFile": "請選擇 .epub 檔案。",
+  "epubUnsupportedFile": "請選擇 .epub、.zip 或 .cbz 檔案。",
   "epubErrorDrm": "此 EPUB 受 DRM 保護，無法匯入或閱讀。",
   "epubErrorTooLarge": "此 EPUB 或其中的內容超出大小限制。",
   "epubErrorCorrupted": "EPUB 格式無效或檔案已損毀。",
@@ -2735,5 +2934,148 @@
   "accountViewPasswordLabel": "密碼",
   "accountViewPasswordUnavailable": "未儲存密碼（該帳號未勾選「記住帳號」或使用權杖登入）",
   "accountViewTokenLabel": "權杖 (Token)",
-  "accountViewCopiedToast": "已複製"
+  "accountViewCopiedToast": "已複製",
+  "sourceManagerTitle": "漫畫源管理",
+  "sourceManagerSubtitle": "內建熱辣/拷貝，可匯入自訂源設定",
+  "sourceManagerBuiltIn": "內建源",
+  "sourceManagerCustom": "自訂源",
+  "sourceManagerImportTitle": "匯入自訂漫畫源",
+  "sourceManagerImportHint": "貼上 JSON 源設定",
+  "sourceManagerConfigFormatHint": "設定格式：format / id / displayName / apiHosts / imageHosts / endpoints",
+  "sourceManagerImportAction": "匯入",
+  "sourceManagerCancel": "取消",
+  "sourceManagerDelete": "刪除",
+  "sourceManagerDeleteConfirmTitle": "刪除自訂源？",
+  "sourceManagerDeleteConfirmBody": "將刪除自訂源「{name}」。",
+  "@sourceManagerDeleteConfirmBody": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceManagerEmpty": "暫無自訂源",
+  "sourceManagerEmptyHint": "匯入 JSON 源設定後，會註冊到源列表中。",
+  "sourceManagerImportSuccess": "已匯入：{name}",
+  "@sourceManagerImportSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceManagerImportFailed": "匯入失敗：{error}",
+  "@sourceManagerImportFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceManagerDeleteSuccess": "已刪除：{name}",
+  "@sourceManagerDeleteSuccess": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "sourceManagerReadOnly": "內建",
+  "themeColorRadish": "蘿蔔粉",
+  "popularRankingTitle": "漫畫熱度排行",
+  "recentUpdatesTitle": "最近更新",
+  "popularRankingSubtitle": "全站閱讀熱度榜",
+  "recentUpdatesSubtitle": "最近更新的作品",
+  "upscaleManagerTitle": "超分管理器",
+  "upscaleManagerSubtitle": "Windows · 本機超分服務 · 模型與顯卡執行依賴",
+  "upscaleManagerRealtimeTitle": "啟用即時超分",
+  "upscaleManagerRealtimeDesc": "切換開關會寫入 LUOBO Read 的即時超分設定；關閉時同時停止超分服務。",
+  "upscaleManagerEnabled": "已開啟",
+  "upscaleManagerDisabled": "已關閉",
+  "upscaleManagerServiceTitle": "服務與閱讀",
+  "upscaleManagerStartServer": "啟動超分服務",
+  "upscaleManagerStopServer": "停止超分服務",
+  "upscaleManagerOpenTestPage": "開啟測試頁",
+  "upscaleManagerOpenModelsDir": "開啟模型目錄",
+  "upscaleManagerServerRunning": "超分服務：執行中（http://127.0.0.1:8765/）",
+  "upscaleManagerServerStopped": "超分服務：未執行",
+  "upscaleManagerPythonChecking": "Python：偵測中...",
+  "upscaleManagerPythonFound": "Python：{path}",
+  "@upscaleManagerPythonFound": {"placeholders": {"path": {"type": "String"}}},
+  "upscaleManagerPythonMissing": "Python：未找到（請點擊「安裝 Python」）",
+  "upscaleManagerEnvTitle": "環境、模型與顯卡依賴",
+  "upscaleManagerInstallRuntime": "偵測顯卡並安裝執行依賴",
+  "upscaleManagerSetupModels": "安裝依賴 / 校驗模型",
+  "upscaleManagerInstallPython": "安裝 Python（如缺失）",
+  "upscaleManagerCleanup": "清理無用檔案",
+  "upscaleManagerCheckEnv": "環境檢查",
+  "upscaleManagerGpuChecking": "顯卡：偵測中...",
+  "upscaleManagerGpuNotFound": "顯卡：未偵測到",
+  "upscaleManagerGpuNvidia": "顯卡：{name}（NVIDIA，CUDA 後端）",
+  "@upscaleManagerGpuNvidia": {"placeholders": {"name": {"type": "String"}}},
+  "upscaleManagerGpuAmd": "顯卡：{name}（AMD，已內建 DirectML 執行環境）",
+  "@upscaleManagerGpuAmd": {"placeholders": {"name": {"type": "String"}}},
+  "upscaleManagerGpuOther": "顯卡：{name}（使用 DirectML / TensorRT 自動選擇）",
+  "@upscaleManagerGpuOther": {"placeholders": {"name": {"type": "String"}}},
+  "upscaleManagerLogTitle": "執行日誌",
+  "upscaleManagerClear": "清空",
+  "upscaleManagerLoadServerLog": "載入服務日誌",
+  "upscaleManagerNoPythonTitle": "未找到 Python",
+  "upscaleManagerNoPythonContent": "請先點擊「安裝 Python（如缺失）」，或自行安裝 Python 3.10+。",
+  "upscaleManagerPythonExists": "已安裝 Python：{path}",
+  "@upscaleManagerPythonExists": {"placeholders": {"path": {"type": "String"}}},
+  "upscaleManagerInstallingPython": "透過 winget 安裝 Python 3.12（可能需要數分鐘）...",
+  "upscaleManagerPythonInstallFailed": "自動安裝未成功（結束碼 {code}），可手動安裝：https://www.python.org/downloads/windows/",
+  "@upscaleManagerPythonInstallFailed": {"placeholders": {"code": {"type": "int"}}},
+  "upscaleManagerWingetMissing": "未找到 winget，無法自動安裝 Python。",
+  "upscaleManagerServerAlreadyRunning": "超分服務已在執行：http://127.0.0.1:8765/",
+  "upscaleManagerServerStarting": "正在啟動超分服務（連接埠 8765），首次載入模型需要數秒...",
+  "upscaleManagerServerStarted": "超分服務已啟動：http://127.0.0.1:8765/",
+  "upscaleManagerEngineReleased": "已釋放應用內 DirectML 超分引擎，避免與本地超分服務同時佔用顯存。",
+  "upscaleManagerSingleEngineNote": "電腦端閱讀與手機端共用此超分服務，只保留一個 DirectML 超分引擎。",
+  "upscaleManagerServerStartTimeout": "超分服務啟動逾時，請查看服務日誌。",
+  "upscaleManagerServerStoppedLog": "已停止超分服務（PID {pid}）。",
+  "@upscaleManagerServerStoppedLog": {"placeholders": {"pid": {"type": "int"}}},
+  "upscaleManagerServerStopFailed": "停止超分服務失敗：{error}",
+  "@upscaleManagerServerStopFailed": {"placeholders": {"error": {"type": "String"}}},
+  "upscaleManagerServerNotRunning": "超分服務目前未執行。",
+  "upscaleManagerStartFailed": "啟動超分服務失敗：{error}",
+  "@upscaleManagerStartFailed": {"placeholders": {"error": {"type": "String"}}},
+  "upscaleManagerNoInference": "找不到 inference 目錄（缺少 aji.dll）。",
+  "upscaleManagerNoServerScript": "找不到超分服務腳本：server/server.py",
+  "upscaleManagerUpscaleOnLog": "已開啟即時超分（已寫入 LUOBO Read 設定）。",
+  "upscaleManagerUpscaleOffLog": "已關閉即時超分（已寫入 LUOBO Read 設定）。",
+  "upscaleManagerStoppingServer": "正在同時停止超分服務...",
+  "upscaleManagerTaskDone": "{label} 完成",
+  "@upscaleManagerTaskDone": {"placeholders": {"label": {"type": "String"}}},
+  "upscaleManagerTaskExit": "{label} 結束（結束碼 {code}）",
+  "@upscaleManagerTaskExit": {"placeholders": {"label": {"type": "String"}, "code": {"type": "int"}}},
+  "upscaleManagerTaskStartFailed": "{label} 啟動失敗：{error}",
+  "@upscaleManagerTaskStartFailed": {"placeholders": {"label": {"type": "String"}, "error": {"type": "String"}}},
+  "upscaleManagerAutoCleanup": "安裝完成，自動偵測並清理目前顯卡用不到的檔案...",
+  "upscaleManagerReady": "超分管理器已就緒。目錄：{path}",
+  "@upscaleManagerReady": {"placeholders": {"path": {"type": "String"}}},
+  "upscaleManagerNoServerLog": "暫無服務日誌。",
+  "upscaleManagerServerLogLoaded": "已載入服務日誌。",
+  "upscaleManagerTestPageFailed": "開啟測試頁失敗：{error}",
+  "@upscaleManagerTestPageFailed": {"placeholders": {"error": {"type": "String"}}},
+  "upscaleManagerWindowsOnly": "超分管理器僅支援 Windows 桌面端。",
+  "upscaleManagerModelsPath": "模型目錄：{path}",
+  "@upscaleManagerModelsPath": {"placeholders": {"path": {"type": "String"}}},
+  "userGuideTitle": "使用說明",
+  "userGuideSubtitle": "LUOBO Read 快速指南",
+  "userGuideIntro": "歡迎使用 LUOBO Read。本指南會帶你快速了解漫畫與輕小說閱讀、桌面端快捷鍵、手機連線電腦書庫以及 AI 即時超分。",
+  "userGuideQuickStartTitle": "快速上手",
+  "userGuideQuickStartBody": "• 首頁可瀏覽拷貝漫畫與熱辣漫畫，使用搜尋框按名稱尋找作品。\n• 收藏喜歡的作品後，可在「書架」中隨時開啟；「最近閱讀」會記錄閱讀進度，點擊即可繼續。\n• 本地漫畫與 EPUB 輕小說可從書庫匯入，也支援透過系統分享或檔案開啟方式直接匯入應用。\n• Windows 與 Android 雙端可用，介面會依螢幕寬度自動適配。",
+  "userGuideDesktopTitle": "桌面端操作",
+  "userGuideDesktopBody": "• 全域返回：按 Esc、Alt+← 或滑鼠側鍵。\n• 閱讀器翻頁：方向鍵、Space（下一頁）、Shift+Space（上一頁）或滑鼠滾輪。\n• 閱讀器工具列：按 F 或 M 鍵開關。\n• 列表支援滑鼠拖曳捲動，PC 寬螢幕下頁面內容會自動置中顯示。",
+  "userGuideRemoteLibraryTitle": "手機連線電腦書庫",
+  "userGuideRemoteLibraryBody": "• 電腦端啟動後會自動開啟書庫服務（預設埠 8766），手機與電腦在同一區域網路時即可存取。\n• 在電腦端查看書庫存取位址與權杖；在手機端填寫「區域網路位址」與「遠端位址（如 Tailscale）」，並開啟「依網路自動切換」。\n• 在家優先使用區域網路位址（如 http://192.168.x.x:8766/t/權杖），外出自動切換到 Tailscale 位址（如 http://100.x.x.x:8766/t/權杖），已匯入的電腦書庫漫畫無需重新匯入。\n• 如手機無法連線，請確認電腦防火牆已放行 8766 埠，且手機與電腦處於同一區域網路或均已連線 Tailscale。",
+  "userGuideUpscaleTitle": "AI 即時超分",
+  "userGuideUpscaleBody": "• Windows 端提供 DirectML（AMD / Intel / NVIDIA 全顯卡通用）與 NVIDIA（CUDA / TensorRT 加速）兩個版本，請依顯卡選擇對應的安裝包。\n• 超分模型位於程式目錄的 models 資料夾，請勿刪除；超分管理器（超分服務）預設使用 8765 埠。\n• 超分模型來源於開源專案 the-database/MangaJaNai：https://github.com/the-database/MangaJaNai\n• 手機端可填寫超分的區域網路位址與遠端位址，並啟用自動切換，網路策略與電腦書庫一致。\n• 首次執行超分需要載入模型，耗時略長，後續會明顯加快。",
+  "userGuideFaqTitle": "常見問題與回饋",
+  "userGuideFaqBody": "• 無法連線電腦服務：檢查防火牆是否放行 8765（超分）與 8766（書庫）埠，並確認位址與權杖填寫正確。\n• 模型缺失：請勿刪除 models 目錄，可從安裝包重新覆蓋該目錄。\n• 開源授權：本專案基於 Kira（MIT）並保留其版權聲明，第三方依賴授權可在「關於 - 開源授權」中查看。\n• 原始碼：https://github.com/Kirin0-ay/LUOBO_Readzzz\n• 問題回饋：https://github.com/Kirin0-ay/LUOBO_Readzzz/issues",
+  "userGuideStartButton": "我已了解，開始使用",
+  "userGuideBackButton": "返回"
+
 }

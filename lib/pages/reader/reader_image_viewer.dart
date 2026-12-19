@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
@@ -15,6 +14,7 @@ import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/reader_chrome.dart';
 import '../../utils/app_logger.dart';
+import '../../utils/local_image_upscale.dart';
 import '../../utils/network_error.dart';
 import '../../utils/reader_image_saver.dart';
 import '../../utils/toast.dart';
@@ -89,7 +89,12 @@ class _ReaderImageViewerState extends State<ReaderImageViewer> {
   ImageProvider _imageProvider() {
     final bytes = widget.imageBytes;
     if (bytes != null) return MemoryImage(bytes);
-    if (widget.isDownloaded) return FileImage(File(widget.imageSource));
+    if (widget.isDownloaded) {
+      return localReaderImageProvider(
+        widget.imageSource,
+        upscale: _user.readerUpscaleEnabled,
+      );
+    }
     return CachedNetworkImageProvider(
       widget.imageSource,
       cacheManager: widget.cacheManager,
@@ -240,7 +245,10 @@ class _ReaderImageViewerState extends State<ReaderImageViewer> {
       if (widget.imageBytes != null) {
         bytes = widget.imageBytes!;
       } else if (widget.isDownloaded) {
-        bytes = await File(widget.imageSource).readAsBytes();
+        bytes = await loadLocalPageBytes(
+          widget.imageSource,
+          upscale: _user.readerUpscaleEnabled,
+        );
       } else {
         final fileInfo = await widget.cacheManager!.getFileFromCache(
           widget.imageSource,
@@ -317,8 +325,11 @@ class _ReaderImageViewerState extends State<ReaderImageViewer> {
         errorBuilder: (_, _, _) => const _ReaderImageViewerError(),
       );
     } else if (widget.isDownloaded) {
-      image = Image.file(
-        File(widget.imageSource),
+      image = Image(
+        image: localReaderImageProvider(
+          widget.imageSource,
+          upscale: _user.readerUpscaleEnabled,
+        ),
         fit: BoxFit.contain,
         errorBuilder: (_, _, _) => const _ReaderImageViewerError(),
       );

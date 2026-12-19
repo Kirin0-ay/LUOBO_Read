@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart'
@@ -31,6 +32,10 @@ import '../models/reader_tap_layout.dart';
 import '../models/user_manager.dart';
 import '../repositories/comic_detail_repository.dart';
 import '../routing/app_router.dart';
+import '../sources/source_registry.dart';
+import '../theme/app_icons.dart';
+import '../theme/app_radius.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../theme/reader_chrome.dart';
 import '../utils/adaptive_motion.dart';
@@ -38,16 +43,24 @@ import '../utils/app_logger.dart';
 import '../utils/app_platform.dart';
 import '../utils/bookmark_store.dart';
 import '../utils/chapter_summary_cache.dart';
+import '../utils/comic_archive_source.dart';
+import '../utils/comic_favorite_store.dart';
 import '../utils/double_page_layout.dart';
 import '../utils/download_manager.dart';
+import '../utils/endpoint_auto_switcher.dart';
 import '../utils/fling_brake_tap_guard.dart';
+import '../utils/high_quality_resize.dart';
 import '../utils/image_load_stats.dart';
+import '../utils/local_image_upscale.dart';
+import '../utils/manga_page_crop.dart';
 import '../utils/network_error.dart';
 import '../utils/reader_system_ui.dart';
 import '../utils/reading_history.dart';
 import '../utils/reading_stats.dart';
+import '../utils/remote_library_client.dart';
 import '../utils/toast.dart';
 import '../utils/upscale_service.dart';
+import '../utils/wide_spread_split.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/collapsible_content.dart';
 import '../widgets/collapsible_switch_tile.dart';
@@ -76,6 +89,7 @@ part 'reader/reader_desktop_page_viewport.dart';
 part 'reader/reader_double_page.dart';
 part 'reader/reader_image_cache.dart';
 part 'reader/reader_image_pipeline.dart';
+part 'reader/reader_local_prefetch.dart';
 part 'reader/reader_page_mode.dart';
 part 'reader/reader_scroll_mode.dart';
 part 'reader/reader_settings_panel.dart';
@@ -288,6 +302,21 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   // 非连续阅读（滚动模式）下已开始预取下一话开头图片的章节 uuid，避免重复请求。
   final Set<String> _prefetchedNextChapterUuids = {};
 
+  // 本地漫画实时超分后台顺序预取队列（不涉及在线阅读逻辑）。
+  final List<String> _localPrefetchPending = [];
+  final Set<String> _localPrefetchDone = {};
+  String? _localPrefetchActive;
+  bool _localPrefetchRunning = false;
+  bool? _localPrefetchUpscaleMode;
+  int _localPrefetchToken = 0;
+  Timer? _localPrefetchStartTimer;
+  int? _restoreImageCacheMaxBytes;
+
+  /// 阅读时 10 页预取需要同时常驻约 10 张显示尺寸的解码图（高分辨率手机
+  /// 每张 8~12MB），默认 100MB 的 ImageCache 会在预取过程中把前面的页
+  /// 挤掉，导致翻回去时重新解码出现白屏。
+  static const int _readerImageCacheBytes = 256 << 20;
+
   // 双页阅读：跨页分组缓存。链结构、宽图集合、锚点或「首图单页」变化时重建，
   // 见 reader_double_page.dart 的 _doublePageLayout。
   DoublePageLayout? _doublePageLayoutCache;
@@ -307,9 +336,13 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   /// 只在整章重载或章节被窗口裁剪时清理。
   final Set<String> _wideImageSources = {};
 
+  /// 双页跨页图拆成单页显示时，每张图当前显示到哪一半（0 右半首页，1 左半次页）。
+  final Map<String, int> _wideSplitHalfState = {};
+
   /// 上一次实际生效的双页状态。用于识别「外部把双页开关改了」：
   /// 开→关时 PageController 的索引口径要从跨页序号换回全局页序号。
   bool? _lastAppliedDoublePageMode;
+  bool _lastAppliedAutoCropMargins = false;
 
   /// 上一次实际生效的「首图单独成页」设置。用于识别用户切换该开关时
   /// 清除续读锚点，避免旧锚点锁定奇偶导致开关失效。
@@ -422,6 +455,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _user.reader.addListener(_onScreenOnSettingsChanged);
     _setScreenOn(_user.reader.keepScreenOn);
     _currentUuid = widget.chapterUuid;
+    final imageCache = PaintingBinding.instance.imageCache;
+    if (imageCache.maximumSizeBytes < _readerImageCacheBytes) {
+      _restoreImageCacheMaxBytes = imageCache.maximumSizeBytes;
+      imageCache.maximumSizeBytes = _readerImageCacheBytes;
+    }
     ReadingHistory.restored.addListener(_onReadingHistoryRestored);
     _bookmarks.addListener(_onBookmarksChanged);
     unawaited(_bookmarks.ensureLoaded());
@@ -438,6 +476,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _user.addListener(_onUserSettingsChanged);
     _lastAppliedDoublePageMode = _isDoublePageMode;
     _lastAppliedDoublePageCoverAlone = _user.readerDoublePageCoverAlone;
+    _lastAppliedAutoCropMargins = _user.readerAutoCropMargins;
     _loadChapter();
     _systemUi.enter();
     _systemUi.setToolbarVisible(_showToolbar);
@@ -447,6 +486,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _cancelLocalPrefetchSession();
     WidgetsBinding.instance.removeObserver(this);
     _user.reader.removeListener(_onScreenOnSettingsChanged);
     _setScreenOn(false);
@@ -470,6 +510,11 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     _desktopReaderFocus.dispose();
     _pageController.dispose();
     _scrollZoomController.dispose();
+    final restoreCacheBytes = _restoreImageCacheMaxBytes;
+    if (restoreCacheBytes != null) {
+      _restoreImageCacheMaxBytes = null;
+      PaintingBinding.instance.imageCache.maximumSizeBytes = restoreCacheBytes;
+    }
     super.dispose();
   }
 
@@ -776,7 +821,18 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                       _saveReadingHistory();
                       return;
                     }
-                    setState(() => _currentPage = page);
+                    setState(() {
+                      _currentPage = page;
+                      if (_chain.isNotEmpty &&
+                          _chainIndex >= 0 &&
+                          _chainIndex < _chain.length) {
+                        _wideSplitHalfState[_wideSplitKey(
+                              _chain[_chainIndex],
+                              page - 1,
+                            )] =
+                            0;
+                      }
+                    });
                     // 翻页模式下控制器索引统一由 _pageControllerIndexFor 换算。
                     if (_pageController.hasClients) {
                       _pageController.jumpToPage(

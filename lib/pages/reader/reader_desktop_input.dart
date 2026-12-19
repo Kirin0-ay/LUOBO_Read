@@ -28,8 +28,7 @@ extension _ReaderDesktopInput on _ReaderPageState {
             behavior: HitTestBehavior.translucent,
             onPointerSignal: _handleDesktopWheel,
             onPointerDown: (event) {
-              if (_isPageMode &&
-                  event.kind == PointerDeviceKind.mouse &&
+              if (event.kind == PointerDeviceKind.mouse &&
                   _desktopInputReady &&
                   !_desktopReaderFocus.hasPrimaryFocus) {
                 _desktopReaderFocus.requestFocus();
@@ -72,24 +71,40 @@ extension _ReaderDesktopInput on _ReaderPageState {
   }
 
   KeyEventResult _handleDesktopPageKey(FocusNode node, KeyEvent event) {
-    if (!node.hasPrimaryFocus || !_isPageMode || !_desktopInputReady) {
+    if (!node.hasPrimaryFocus || !_desktopInputReady) {
       return KeyEventResult.ignored;
     }
     final keyboard = HardwareKeyboard.instance;
     if (keyboard.isControlPressed ||
         keyboard.isAltPressed ||
-        keyboard.isMetaPressed ||
-        keyboard.isShiftPressed) {
+        keyboard.isMetaPressed) {
       return KeyEventResult.ignored;
     }
-    final rtl = _user.readerScrollDirection == 1;
-    final forward = switch (event.logicalKey) {
-      LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.pageDown => true,
-      LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.pageUp => false,
-      LogicalKeyboardKey.arrowLeft when !_isVerticalPageMode => rtl,
-      LogicalKeyboardKey.arrowRight when !_isVerticalPageMode => !rtl,
-      _ => null,
-    };
+    final key = event.logicalKey;
+    if (!keyboard.isShiftPressed &&
+        (key == LogicalKeyboardKey.keyF || key == LogicalKeyboardKey.keyM)) {
+      if (event is KeyDownEvent && !event.synthesized) {
+        _toggleToolbar();
+      }
+      return KeyEventResult.handled;
+    }
+    if (!_isPageMode) return KeyEventResult.ignored;
+
+    final bool? forward;
+    if (key == LogicalKeyboardKey.space) {
+      forward = !keyboard.isShiftPressed;
+    } else if (keyboard.isShiftPressed) {
+      return KeyEventResult.ignored;
+    } else {
+      final rtl = _user.readerScrollDirection == 1;
+      forward = switch (key) {
+        LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.pageDown => true,
+        LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.pageUp => false,
+        LogicalKeyboardKey.arrowLeft when !_isVerticalPageMode => rtl,
+        LogicalKeyboardKey.arrowRight when !_isVerticalPageMode => !rtl,
+        _ => null,
+      };
+    }
     if (forward == null) return KeyEventResult.ignored;
     if (event is KeyDownEvent && !event.synthesized) {
       unawaited(_turnDesktopPage(forward: forward));

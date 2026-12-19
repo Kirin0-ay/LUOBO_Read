@@ -9,7 +9,6 @@ import '../models/reader_settings.dart';
 import '../models/reader_status_prefs.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
-import '../theme/reader_chrome.dart';
 import '../utils/app_logger.dart';
 
 /// 阅读器沉浸式状态显示：时间 / 电量 / 网络 / 章节名 / 页码 / 帧率。
@@ -96,7 +95,7 @@ class ReaderStatusOverlay extends StatefulWidget {
     this.chapterLabel,
     this.position,
     this.prefs,
-    this.defaultForeground = ReaderChrome.onSurfaceMuted,
+    this.defaultForeground = const Color(0xCCFFFFFF),
     this.defaultBackground = const Color(0xFF000000),
     this.maxWidth,
   });
@@ -393,35 +392,12 @@ class _ReaderStatusOverlayState extends State<ReaderStatusOverlay>
 
     // 真机上打孔/刘海状态栏高度可达 48+，组件用固定内边距保持轻薄，
     // 不随系统状态栏高度膨胀。
-    // 圆角朝向屏幕中心：依位置选择对应角，其余三角保持直角。
     final pos = widget.position ?? settings.statusOverlayPosition;
-    final corner = switch (pos) {
-      0 => const BorderRadius.only(
-        bottomRight: Radius.circular(AppRadius.md),
-      ), // 左上
-      1 => const BorderRadius.only(
-        bottomLeft: Radius.circular(AppRadius.md),
-        bottomRight: Radius.circular(AppRadius.md),
-      ), // 顶部中间
-      2 => const BorderRadius.only(
-        bottomLeft: Radius.circular(AppRadius.md),
-      ), // 右上（默认）
-      3 => const BorderRadius.only(
-        topLeft: Radius.circular(AppRadius.md),
-      ), // 右下
-      4 => const BorderRadius.only(
-        topLeft: Radius.circular(AppRadius.md),
-        topRight: Radius.circular(AppRadius.md),
-      ), // 底部中间
-      5 => const BorderRadius.only(
-        topRight: Radius.circular(AppRadius.md),
-      ), // 左下
-      _ => const BorderRadius.only(bottomLeft: Radius.circular(AppRadius.md)),
-    };
     // 角落位：靠屏幕一侧给较大边距（lg=16），内侧给较小边距（10）。
     // 中间位：紧凑居中浮动，左右对称给较大边距（lg=16）。
     final isLeft = pos == 0 || pos == 5;
     final isCenter = pos == 1 || pos == 4;
+    final radius = BorderRadius.circular(AppRadius.full);
     Widget overlay = Container(
       padding: EdgeInsets.only(
         top: ReaderStatusOverlay._topPadding,
@@ -432,7 +408,18 @@ class _ReaderStatusOverlayState extends State<ReaderStatusOverlay>
       decoration: BoxDecoration(
         // 背景色默认黑/纸张色，不透明度由设置控制（0=透明，1=不透明）
         color: background.withValues(alpha: settings.statusOverlayOpacity),
-        borderRadius: corner,
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.10),
+            blurRadius: 6,
+            offset: const Offset(0, 1),
+          ),
+        ],
+      ),
+      foregroundDecoration: BoxDecoration(
+        borderRadius: radius,
+        border: Border.all(color: foreground.withValues(alpha: 0.14)),
       ),
       // LayoutBuilder 让 Flexible（章节名）拿到「最大宽 - 内边距 -
       // 其他段位」的剩余约束：短章节名浮层保持 min 收缩，长章节名先

@@ -1,6 +1,11 @@
 import 'package:dio/dio.dart';
 
 import '../models/user_manager.dart';
+import '../sources/adapters/copy_manga_adapter.dart';
+import '../sources/adapters/hot_manga_adapter.dart';
+import '../sources/builtin/copy_manga_source.dart';
+import '../sources/builtin/hot_manga_source.dart';
+import '../sources/request_scheduler.dart';
 import '../utils/app_dio.dart';
 import '../utils/data_cache.dart';
 import 'api_transport.dart';
@@ -24,6 +29,8 @@ class ApiClient {
 
   late final ApiTransport _transport;
   late final MangaApi manga;
+  late final HotMangaAdapter hotManga;
+  late final CopyMangaAdapter copyManga;
   late final NovelApi novel;
   late final NetworkApi network;
   late final UserApi user;
@@ -56,14 +63,28 @@ class ApiClient {
     final userManager = UserManager();
     final cache = DataCache();
 
+    final hotLimit = const HotMangaSource().requestProfile.rateLimit;
+    final copyLimit = const CopyMangaSource().requestProfile.rateLimit;
     _transport = ApiTransport(
       dio: dio,
       commentDio: commentDio,
       user: userManager,
       cache: cache,
+      scheduler: RequestScheduler(
+        maxConcurrent: hotLimit.maxConcurrent,
+        minInterval: hotLimit.minInterval,
+      ),
     );
 
-    manga = MangaApi(_transport);
+    manga = MangaApi(
+      _transport,
+      copyScheduler: RequestScheduler(
+        maxConcurrent: copyLimit.maxConcurrent,
+        minInterval: copyLimit.minInterval,
+      ),
+    );
+    hotManga = HotMangaAdapter(manga);
+    copyManga = CopyMangaAdapter(manga);
     novel = NovelApi(_transport);
     network = NetworkApi(_transport);
     user = UserApi(_transport);

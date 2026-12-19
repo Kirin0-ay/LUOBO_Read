@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../utils/app_logger.dart';
+import '../utils/endpoint_auto_switcher.dart';
 import 'prefs_store.dart';
 import 'reader_status_prefs.dart';
 import 'reader_tap_layout.dart';
@@ -61,6 +62,7 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   static const _keyInstantPageTurn = 'reader_instant_page_turn';
   static const _keyDoublePage = 'reader_double_page';
   static const _keyDoublePageCoverAlone = 'reader_double_page_cover_alone';
+  static const _keySplitWideSpreads = 'reader_split_wide_spreads';
   static const _keyLongPressZoomEnabled = 'reader_long_press_zoom_enabled';
   static const longPressZoomHoldDurationKey =
       'reader_long_press_zoom_hold_duration_ms';
@@ -91,6 +93,11 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   static const _keyImageRetryCount = 'image_retry_count';
   static const _keyUpscaleEnabled = 'reader_upscale_enabled';
   static const _keyUpscaleServerUrl = 'reader_upscale_server_url';
+  static const _keyUpscaleServerLanUrl = 'reader_upscale_server_lan_url';
+  static const _keyUpscaleServerRemoteUrl = 'reader_upscale_server_remote_url';
+  static const _keyUpscaleServerAutoSwitch =
+      'reader_upscale_server_auto_switch';
+  static const _keyAutoCropMargins = 'reader_auto_crop_margins';
   static const _keyStatusOverlay = 'reader_status_overlay';
   static const _keyStatusOverlayTime = 'reader_status_overlay_time';
   static const _keyStatusOverlayBattery = 'reader_status_overlay_battery';
@@ -158,6 +165,7 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   bool _instantPageTurn = false;
   bool _doublePage = false;
   bool _doublePageCoverAlone = true;
+  bool _splitWideSpreads = false;
   bool _longPressZoomEnabled = true;
   int _longPressZoomHoldDurationMs = defaultLongPressZoomHoldDurationMs;
   double _longPressZoomPanSensitivity = 2.0;
@@ -179,6 +187,10 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   int _imageRetryCount = 1;
   bool _upscaleEnabled = false;
   String _upscaleServerUrl = '';
+  String _upscaleServerLanUrl = '';
+  String _upscaleServerRemoteUrl = '';
+  bool _upscaleServerAutoSwitch = true;
+  bool _autoCropMargins = false;
   bool _statusOverlay = false;
   bool _statusOverlayTime = true;
   bool _statusOverlayBattery = true;
@@ -236,6 +248,7 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   bool get instantPageTurn => _instantPageTurn;
   bool get doublePage => _doublePage;
   bool get doublePageCoverAlone => _doublePageCoverAlone;
+  bool get splitWideSpreads => _splitWideSpreads;
   bool get longPressZoomEnabled => _longPressZoomEnabled;
   int get longPressZoomHoldDurationMs => _longPressZoomHoldDurationMs;
   double get longPressZoomPanSensitivity => _longPressZoomPanSensitivity;
@@ -257,6 +270,14 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
   int get imageRetryCount => _imageRetryCount;
   bool get upscaleEnabled => _upscaleEnabled;
   String get upscaleServerUrl => _upscaleServerUrl;
+  String get upscaleServerLanUrl => _upscaleServerLanUrl;
+  String get upscaleServerRemoteUrl => _upscaleServerRemoteUrl;
+  bool get upscaleServerAutoSwitch => _upscaleServerAutoSwitch;
+  bool get hasUpscaleServerAddress =>
+      _upscaleServerLanUrl.isNotEmpty ||
+      _upscaleServerRemoteUrl.isNotEmpty ||
+      _upscaleServerUrl.isNotEmpty;
+  bool get autoCropMargins => _autoCropMargins;
   @override
   bool get statusOverlay => _statusOverlay;
   @override
@@ -346,6 +367,7 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     _instantPageTurn = prefs.getBool(_keyInstantPageTurn) ?? false;
     _doublePage = prefs.getBool(_keyDoublePage) ?? false;
     _doublePageCoverAlone = prefs.getBool(_keyDoublePageCoverAlone) ?? true;
+    _splitWideSpreads = prefs.getBool(_keySplitWideSpreads) ?? false;
     _longPressZoomEnabled = prefs.getBool(_keyLongPressZoomEnabled) ?? true;
     final savedHoldDuration = prefs.get(longPressZoomHoldDurationKey);
     _longPressZoomHoldDurationMs = savedHoldDuration is int
@@ -385,8 +407,32 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     _imageLoadTimeout = prefs.getInt(_keyImageLoadTimeout) ?? 15;
     _imageRetryCount = prefs.getInt(_keyImageRetryCount) ?? 1;
     _upscaleEnabled = prefs.getBool(_keyUpscaleEnabled) ?? false;
-    _upscaleServerUrl =
-        (prefs.getString(_keyUpscaleServerUrl) ?? '').trim();
+    final legacyUpscaleUrl = (prefs.getString(_keyUpscaleServerUrl) ?? '')
+        .trim();
+    final savedUpscaleLan = (prefs.getString(_keyUpscaleServerLanUrl) ?? '')
+        .trim();
+    final savedUpscaleRemote =
+        (prefs.getString(_keyUpscaleServerRemoteUrl) ?? '').trim();
+    _upscaleServerAutoSwitch =
+        prefs.getBool(_keyUpscaleServerAutoSwitch) ?? true;
+    if (savedUpscaleLan.isEmpty &&
+        savedUpscaleRemote.isEmpty &&
+        legacyUpscaleUrl.isNotEmpty) {
+      if (EndpointAutoSwitcher.isTailscaleHost(legacyUpscaleUrl)) {
+        _upscaleServerLanUrl = '';
+        _upscaleServerRemoteUrl = legacyUpscaleUrl;
+      } else {
+        _upscaleServerLanUrl = legacyUpscaleUrl;
+        _upscaleServerRemoteUrl = '';
+      }
+    } else {
+      _upscaleServerLanUrl = savedUpscaleLan;
+      _upscaleServerRemoteUrl = savedUpscaleRemote;
+    }
+    _upscaleServerUrl = _upscaleServerLanUrl.isNotEmpty
+        ? _upscaleServerLanUrl
+        : _upscaleServerRemoteUrl;
+    _autoCropMargins = prefs.getBool(_keyAutoCropMargins) ?? false;
     _statusOverlay = prefs.getBool(_keyStatusOverlay) ?? false;
     _statusOverlayTime = prefs.getBool(_keyStatusOverlayTime) ?? true;
     _statusOverlayBattery = prefs.getBool(_keyStatusOverlayBattery) ?? true;
@@ -551,6 +597,12 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     await setBool(_keyDoublePageCoverAlone, value);
   }
 
+  Future<void> setSplitWideSpreads(bool value) async {
+    if (_splitWideSpreads == value) return;
+    _splitWideSpreads = value;
+    await setBool(_keySplitWideSpreads, value);
+  }
+
   Future<void> setLongPressZoomEnabled(bool value) async {
     if (_longPressZoomEnabled == value) return;
     _longPressZoomEnabled = value;
@@ -675,11 +727,60 @@ class ReaderSettings extends PrefsStore implements ReaderStatusPrefs {
     await setBool(_keyUpscaleEnabled, value);
   }
 
+  void _syncUpscaleServerPrimary() {
+    _upscaleServerUrl = _upscaleServerLanUrl.isNotEmpty
+        ? _upscaleServerLanUrl
+        : _upscaleServerRemoteUrl;
+  }
+
   Future<void> setUpscaleServerUrl(String value) async {
     final normalized = value.trim();
-    if (_upscaleServerUrl == normalized) return;
-    _upscaleServerUrl = normalized;
-    await setString(_keyUpscaleServerUrl, normalized);
+    if (normalized.isEmpty) {
+      await setUpscaleServerLanUrl('');
+      await setUpscaleServerRemoteUrl('');
+      return;
+    }
+    if (EndpointAutoSwitcher.isTailscaleHost(normalized)) {
+      await setUpscaleServerRemoteUrl(normalized);
+      if (_upscaleServerLanUrl.isNotEmpty) {
+        await setUpscaleServerLanUrl('');
+      }
+    } else {
+      await setUpscaleServerLanUrl(normalized);
+      if (_upscaleServerRemoteUrl.isNotEmpty) {
+        await setUpscaleServerRemoteUrl('');
+      }
+    }
+  }
+
+  Future<void> setUpscaleServerLanUrl(String value) async {
+    final normalized = value.trim();
+    if (_upscaleServerLanUrl == normalized) return;
+    _upscaleServerLanUrl = normalized;
+    _syncUpscaleServerPrimary();
+    await setString(_keyUpscaleServerLanUrl, normalized, notify: false);
+    await setString(_keyUpscaleServerUrl, _upscaleServerUrl);
+  }
+
+  Future<void> setUpscaleServerRemoteUrl(String value) async {
+    final normalized = value.trim();
+    if (_upscaleServerRemoteUrl == normalized) return;
+    _upscaleServerRemoteUrl = normalized;
+    _syncUpscaleServerPrimary();
+    await setString(_keyUpscaleServerRemoteUrl, normalized, notify: false);
+    await setString(_keyUpscaleServerUrl, _upscaleServerUrl);
+  }
+
+  Future<void> setUpscaleServerAutoSwitch(bool value) async {
+    if (_upscaleServerAutoSwitch == value) return;
+    _upscaleServerAutoSwitch = value;
+    await setBool(_keyUpscaleServerAutoSwitch, value);
+  }
+
+  Future<void> setAutoCropMargins(bool value) async {
+    if (_autoCropMargins == value) return;
+    _autoCropMargins = value;
+    await setBool(_keyAutoCropMargins, value);
   }
 
   @override

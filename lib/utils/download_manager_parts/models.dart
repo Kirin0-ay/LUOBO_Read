@@ -191,10 +191,17 @@ class LocalComicInfo {
   final String? coverPath;
   final DateTime updatedAt;
 
+  /// 通过“导入漫画文件夹”导入时，记录所选根文件夹与该漫画所在子文件夹，
+  /// 用于按文件夹分组展示、刷新时识别新增与删除。
+  final String? importRoot;
+  final String? sourceFolder;
+
   const LocalComicInfo({
     required this.comic,
     required this.coverPath,
     required this.updatedAt,
+    this.importRoot,
+    this.sourceFolder,
   });
 
   factory LocalComicInfo.fallback(String pathWord, {DateTime? updatedAt}) =>
@@ -210,12 +217,16 @@ class LocalComicInfo {
     updatedAt:
         DateTime.tryParse(json['updated_at']?.toString() ?? '') ??
         DateTime.fromMillisecondsSinceEpoch(0),
+    importRoot: json['import_root']?.toString(),
+    sourceFolder: json['source_folder']?.toString(),
   );
 
   Map<String, dynamic> toJson() => {
     'comic': comic.toJson(),
     'cover_path': coverPath,
     'updated_at': updatedAt.toIso8601String(),
+    'import_root': importRoot,
+    'source_folder': sourceFolder,
   };
 }
 

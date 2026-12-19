@@ -11,6 +11,7 @@ import 'package:luobo_read/models/novel.dart';
 import 'package:luobo_read/models/user_manager.dart';
 import 'package:luobo_read/pages/novel_home_page.dart';
 import 'package:luobo_read/providers/novel_providers.dart';
+import 'package:luobo_read/routing/main_shell.dart';
 import 'package:luobo_read/utils/app_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -46,20 +47,62 @@ class _NovelApi extends Fake implements NovelApi {
   }) => pendingSearch?.future ?? Future.value(_novelPage([_searchBook]));
 }
 
-Future<GoRouter> _pumpShell(
-  WidgetTester tester,
-  SearchTestRig rig,
-  _NovelApi novelApi, {
-  required bool novel,
-}) async {
+GoRouter _novelShellRouter() => GoRouter(
+  initialLocation: '/novels',
+  routes: [
+    StatefulShellRoute(
+      navigatorContainerBuilder: buildMainShellNavigatorContainer,
+      builder: (_, _, shell) => MainShell(navigationShell: shell),
+      branches: [
+        StatefulShellBranch(
+          preload: true,
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) =>
+                  const Scaffold(body: Center(child: Text('主导航-漫画'))),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          preload: true,
+          routes: [
+            GoRoute(
+              path: '/bookshelf',
+              builder: (_, _) =>
+                  const Scaffold(body: Center(child: Text('主导航-书架'))),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          preload: true,
+          routes: [
+            GoRoute(
+              path: '/profile',
+              builder: (_, _) =>
+                  const Scaffold(body: Center(child: Text('主导航-我的'))),
+            ),
+          ],
+        ),
+        StatefulShellBranch(
+          routes: [
+            GoRoute(path: '/novels', builder: (_, _) => const NovelHomePage()),
+          ],
+        ),
+      ],
+    ),
+    GoRoute(
+      path: '/test-detail',
+      builder: (_, _) => const Scaffold(body: Center(child: Text('测试详情页'))),
+    ),
+  ],
+);
+
+Future<GoRouter> _pumpShell(WidgetTester tester, _NovelApi novelApi) async {
   tester.view.physicalSize = const Size(480, 960);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final router = searchShellRouter(
-    rig,
-    initialLocation: novel ? '/novels' : '/search',
-    novelPage: const NovelHomePage(),
-  );
+  final router = _novelShellRouter();
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
     await pumpSearchFrames(tester);
@@ -100,7 +143,6 @@ void main() {
       'auto_check_update': false,
       'remote_notice_enabled': false,
       'app_logging_enabled': false,
-      'search_tab_index': 0,
     });
     setupSecureCredentialStoreForTest();
     await UserManager().init();
@@ -119,122 +161,88 @@ void main() {
     teardownSecureCredentialStoreForTest();
   });
 
-  for (final novel in [false, true]) {
-    final pageName = novel ? '轻小说' : '漫画搜索';
-    for (final confirmExit in [false, true]) {
-      for (final submitted in [false, true]) {
-        testWidgets(
-          '$pageName ${submitted ? '搜索后' : '仅输入'}返回先清空，退出确认=$confirmExit',
-          (tester) async {
-            await UserManager().theme.setBackExitConfirm(confirmExit);
-            final rig = SearchTestRig();
-            await _pumpShell(tester, rig, _NovelApi(), novel: novel);
-            await tester.enterText(find.byType(TextField), '关键词');
-            if (submitted) {
-              await tester.testTextInput.receiveAction(
-                novel ? TextInputAction.done : TextInputAction.search,
-              );
-              if (!novel) rig.manga.searches.single.succeed(['搜索漫画']);
-            }
-            await pumpSearchFrames(tester);
-            final l10n = AppLocalizations.of(
-              tester.element(find.byType(SearchBar)),
-            )!;
+  for (final confirmExit in [false, true]) {
+    for (final submitted in [false, true]) {
+      testWidgets('轻小说搜索 ${submitted ? '搜索后' : '仅输入'}返回先清空，退出确认=$confirmExit', (
+        tester,
+      ) async {
+        await UserManager().theme.setBackExitConfirm(confirmExit);
+        await _pumpShell(tester, _NovelApi());
+        await tester.enterText(find.byType(TextField), '关键词');
+        if (submitted) {
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+        }
+        await pumpSearchFrames(tester);
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(SearchBar)),
+        )!;
 
-            await _back(tester);
-            expect(_searchText(tester), isEmpty);
-            expect(find.text(novel ? '浏览小说' : '测试热搜'), findsOneWidget);
-            expect(find.text(l10n.backAgainToExitToast), findsNothing);
-            expect(exitCalls, 0);
-            expect(tester.testTextInput.isVisible, isFalse);
+        await _back(tester);
+        expect(_searchText(tester), isEmpty);
+        expect(find.text('浏览小说'), findsOneWidget);
+        expect(find.text(l10n.backAgainToExitToast), findsNothing);
+        expect(exitCalls, 0);
+        expect(tester.testTextInput.isVisible, isFalse);
 
-            await _back(tester);
-            if (confirmExit) {
-              expect(find.text(l10n.backAgainToExitToast), findsOneWidget);
-              expect(exitCalls, 0);
-              await _back(tester);
-            }
-            expect(exitCalls, 1);
-            expect(tester.takeException(), isNull);
-          },
-        );
-      }
+        await _back(tester);
+        if (confirmExit) {
+          expect(find.text(l10n.backAgainToExitToast), findsOneWidget);
+          expect(exitCalls, 0);
+          await _back(tester);
+        }
+        expect(exitCalls, 1);
+        expect(tester.takeException(), isNull);
+      });
     }
-
-    testWidgets('$pageName 返回清空后在途请求不能恢复搜索结果', (tester) async {
-      final rig = SearchTestRig();
-      final novelApi = _NovelApi()
-        ..pendingSearch = Completer<NovelPage<NovelBook>>();
-      await _pumpShell(tester, rig, novelApi, novel: novel);
-      await tester.enterText(find.byType(TextField), '在途关键词');
-      await tester.testTextInput.receiveAction(
-        novel ? TextInputAction.done : TextInputAction.search,
-      );
-      await pumpSearchFrames(tester);
-      await _back(tester);
-      if (novel) {
-        novelApi.pendingSearch!.complete(_novelPage([_searchBook]));
-      } else {
-        rig.manga.searches.single.succeed(['过期漫画']);
-      }
-      await pumpSearchFrames(tester);
-      expect(_searchText(tester), isEmpty);
-      expect(find.text(novel ? '搜索小说' : '过期漫画'), findsNothing);
-      expect(find.text(novel ? '浏览小说' : '测试热搜'), findsOneWidget);
-      expect(exitCalls, 0);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('$pageName 打开详情后返回只关闭详情，保留搜索', (tester) async {
-      final rig = SearchTestRig();
-      final router = await _pumpShell(tester, rig, _NovelApi(), novel: novel);
-      await tester.enterText(find.byType(TextField), '保留关键词');
-      await pumpSearchFrames(tester);
-      unawaited(router.push<void>('/test-detail'));
-      await pumpSearchFrames(tester);
-      expect(find.text('测试详情页'), findsOneWidget);
-      await _back(tester);
-      await pumpSearchFrames(tester);
-      expect(find.text('测试详情页'), findsNothing);
-      expect(_searchText(tester), '保留关键词');
-      expect(exitCalls, 0);
-      await _back(tester);
-      expect(_searchText(tester), isEmpty);
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('$pageName 切走后隐藏分支不消费返回或丢失关键词', (tester) async {
-      await UserManager().theme.setBackExitConfirm(true);
-      final rig = SearchTestRig();
-      final router = await _pumpShell(tester, rig, _NovelApi(), novel: novel);
-      await tester.enterText(find.byType(TextField), '隐藏关键词');
-      await pumpSearchFrames(tester);
-      router.go('/bookshelf');
-      await pumpSearchFrames(tester);
-      final l10n = AppLocalizations.of(tester.element(find.text('主导航-书架')))!;
-      await _back(tester);
-      expect(find.text(l10n.backAgainToExitToast), findsOneWidget);
-      expect(exitCalls, 0);
-      router.go(novel ? '/novels' : '/search');
-      await pumpSearchFrames(tester);
-      expect(_searchText(tester), '隐藏关键词');
-      expect(tester.takeException(), isNull);
-    });
   }
 
-  testWidgets('漫画发现标签不清空隐藏搜索框，保留退出确认', (tester) async {
-    await UserManager().theme.setBackExitConfirm(true);
-    final rig = SearchTestRig();
-    await _pumpShell(tester, rig, _NovelApi(), novel: false);
-    await tester.enterText(find.byType(TextField), '隐藏关键词');
-    await tapSearchTab(tester, '发现');
-    rig.manga.listings.single.succeed([]);
+  testWidgets('轻小说搜索返回清空后在途请求不能恢复搜索结果', (tester) async {
+    final novelApi = _NovelApi()
+      ..pendingSearch = Completer<NovelPage<NovelBook>>();
+    await _pumpShell(tester, novelApi);
+    await tester.enterText(find.byType(TextField), '在途关键词');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await pumpSearchFrames(tester);
-    final l10n = AppLocalizations.of(tester.element(find.byType(TabBar)))!;
+    await _back(tester);
+    novelApi.pendingSearch!.complete(_novelPage([_searchBook]));
+    await pumpSearchFrames(tester);
+    expect(_searchText(tester), isEmpty);
+    expect(find.text('搜索小说'), findsNothing);
+    expect(find.text('浏览小说'), findsOneWidget);
+    expect(exitCalls, 0);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('轻小说搜索打开详情后返回只关闭详情，保留搜索', (tester) async {
+    final router = await _pumpShell(tester, _NovelApi());
+    await tester.enterText(find.byType(TextField), '保留关键词');
+    await pumpSearchFrames(tester);
+    unawaited(router.push<void>('/test-detail'));
+    await pumpSearchFrames(tester);
+    expect(find.text('测试详情页'), findsOneWidget);
+    await _back(tester);
+    await pumpSearchFrames(tester);
+    expect(find.text('测试详情页'), findsNothing);
+    expect(_searchText(tester), '保留关键词');
+    expect(exitCalls, 0);
+    await _back(tester);
+    expect(_searchText(tester), isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('轻小说搜索切走后隐藏分支不消费返回或丢失关键词', (tester) async {
+    await UserManager().theme.setBackExitConfirm(true);
+    final router = await _pumpShell(tester, _NovelApi());
+    await tester.enterText(find.byType(TextField), '隐藏关键词');
+    await pumpSearchFrames(tester);
+    router.go('/bookshelf');
+    await pumpSearchFrames(tester);
+    final l10n = AppLocalizations.of(tester.element(find.text('主导航-书架')))!;
     await _back(tester);
     expect(find.text(l10n.backAgainToExitToast), findsOneWidget);
     expect(exitCalls, 0);
-    await tapSearchTab(tester, '搜索');
+    router.go('/novels');
+    await pumpSearchFrames(tester);
     expect(_searchText(tester), '隐藏关键词');
     expect(tester.takeException(), isNull);
   });

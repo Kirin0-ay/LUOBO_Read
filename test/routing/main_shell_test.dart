@@ -57,8 +57,8 @@ class _MarkerPage extends StatelessWidget {
   }
 }
 
-/// 分支布局与 `_navKeyToBranchIndex` 对齐（comic 0 / search 1 / bookshelf 2 /
-/// profile 3 / novel 4），保证 goBranch 的分支序号不越界。
+/// 分支布局与 `_navKeyToBranchIndex` 对齐（comic 0 / bookshelf 1 /
+/// profile 2 / novel 3），保证 goBranch 的分支序号不越界。
 /// preload 与 app_router 保持一致：各分支页面启动即挂载。
 GoRouter _buildRouter() {
   return GoRouter(
@@ -82,18 +82,6 @@ GoRouter _buildRouter() {
             preload: true,
             routes: [
               GoRoute(
-                path: '/search',
-                builder: (_, _) => const _CounterPage(
-                  marker: 'page-search',
-                  showCounter: true,
-                ),
-              ),
-            ],
-          ),
-          StatefulShellBranch(
-            preload: true,
-            routes: [
-              GoRoute(
                 path: '/bookshelf',
                 builder: (_, _) => const _MarkerPage('page-bookshelf'),
               ),
@@ -110,13 +98,13 @@ GoRouter _buildRouter() {
           ),
           // 轻小说分支与 app_router 一致：preload 挂载页面框架，首次数据
           // 加载由 BranchDeferredInit 推迟到分支激活（测试页不发起加载）。
-          // 它仍占可见序的第 5 位。
           StatefulShellBranch(
             preload: true,
             routes: [
               GoRoute(
                 path: '/novels',
-                builder: (_, _) => const _MarkerPage('page-novel'),
+                builder: (_, _) =>
+                    const _CounterPage(marker: 'page-novel', showCounter: true),
               ),
             ],
           ),
@@ -156,7 +144,7 @@ Widget _buildApp(GoRouter router, {double textScale = 1}) {
   );
 }
 
-/// 未登录时默认可见序为 [comic, novel, search, bookshelf, profile]。
+/// 未登录时默认可见序为 [comic, novel, bookshelf, profile]。
 Future<void> _pumpShell(WidgetTester tester, {double textScale = 1}) async {
   await tester.pumpWidget(_buildApp(_buildRouter(), textScale: textScale));
   await tester.pumpAndSettle();
@@ -220,7 +208,7 @@ void main() {
         await _pumpThroughWarmUp(tester);
 
         Finder badge() => find.descendant(
-          of: find.byType(NavigationRail),
+          of: find.byKey(const ValueKey('main-side-nav')),
           matching: find.byType(Positioned),
         );
         expect(badge(), findsOneWidget);
@@ -268,7 +256,7 @@ void main() {
         final originalPagePadding = MediaQuery.paddingOf(
           tester.element(find.byType(_MarkerPage)),
         );
-        final rail = find.byType(NavigationRail);
+        final rail = find.byKey(const ValueKey('main-side-nav'));
         final railWidth = rail.evaluate().isEmpty
             ? null
             : tester.getSize(rail).width;
@@ -331,10 +319,9 @@ void main() {
     await _pumpShell(tester);
 
     // 结构稳定：隐藏分支也保持同一套包装结构（Offstage>TickerMode>ExcludeFocus>
-    // IgnorePointer>Opacity>RepaintBoundary），5 个分支各有一份。
+    // IgnorePointer>Opacity>RepaintBoundary），4 个分支各有一份。
     const branchMarkers = [
       'page-comic',
-      'page-search',
       'page-bookshelf',
       'page-profile',
       'page-novel',
@@ -347,19 +334,18 @@ void main() {
     // 首次光栅化的开销。未登录时书架分支仍然可见（本地小说进度也挂在那里），
     // 所以它同样会被预热。
     await _pumpThroughWarmUp(tester);
-    expect(_branchBoundary(tester, 'page-search')!.debugNeedsPaint, isFalse);
     expect(_branchBoundary(tester, 'page-profile')!.debugNeedsPaint, isFalse);
     expect(_branchBoundary(tester, 'page-bookshelf')!.debugNeedsPaint, isFalse);
 
     // 未登录也必须有书架入口：小说阅读记录等本地内容在那里。
-    // 默认 800x600 视口宽>高，主导航走左侧 NavigationRail。
-    expect(
-      tester
-          .widget<NavigationRail>(find.byType(NavigationRail))
-          .destinations
-          .length,
-      5,
-    );
+    // 默认 800x600 视口宽>高，主导航走左侧自定义侧边栏。
+    for (final key in ['comic', 'novel', 'bookshelf', 'browse', 'profile']) {
+      expect(
+        find.byKey(ValueKey('side-nav-$key')),
+        findsOneWidget,
+        reason: key,
+      );
+    }
 
     Future<void> swipeLeft(String marker, String expected) async {
       await tester.timedDrag(
@@ -383,20 +369,19 @@ void main() {
       expect(find.text(marker), findsNothing);
     }
 
-    // 可见序为 comic → novel → search → bookshelf → profile，逐页左滑。
+    // 可见序为 comic → novel → bookshelf → profile，逐页左滑。
     await swipeLeft('page-comic', 'page-novel');
-    await swipeLeft('page-novel', 'page-search');
 
-    // 改动搜索页内部状态，滑走再滑回来，状态必须保留。
+    // 改动轻小说页内部状态，滑走再滑回来，状态必须保留。
     await tester.tap(find.text('count:0'));
     await tester.pump();
     expect(find.text('count:1'), findsOneWidget);
 
-    await swipeLeft('page-search', 'page-bookshelf');
+    await swipeLeft('page-novel', 'page-bookshelf');
     await swipeLeft('page-bookshelf', 'page-profile');
 
     await swipeRight('page-profile', 'page-bookshelf');
-    await swipeRight('page-bookshelf', 'page-search');
+    await swipeRight('page-bookshelf', 'page-novel');
     expect(find.text('count:1'), findsOneWidget);
 
     // 滑动结束后结构依旧稳定。
@@ -405,7 +390,7 @@ void main() {
     }
   });
 
-  testWidgets('横屏侧边栏居中且提供书签、浏览记录、下载中心快捷入口', (tester) async {
+  testWidgets('横屏侧边栏展示主入口与底部浏览/我的，浏览快捷入口可用', (tester) async {
     tester.view.physicalSize = const Size(960, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -416,27 +401,25 @@ void main() {
     await tester.pumpAndSettle();
     await _pumpThroughWarmUp(tester);
 
-    final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
-    expect(rail.groupAlignment, 0.0);
-
-    for (final entry in [
-      ('书签', 'page-bookmarks'),
-      ('浏览', 'page-browse-history'),
-      ('下载', 'page-download-center'),
-    ]) {
-      final button = find.descendant(
-        of: find.byType(NavigationRail),
-        matching: find.text(entry.$1),
+    final sideNav = find.byKey(const ValueKey('main-side-nav'));
+    expect(sideNav, findsOneWidget);
+    expect(tester.getSize(sideNav).width, 96);
+    for (final label in ['漫画', '轻小说', '书架', '浏览', '我的']) {
+      expect(
+        find.descendant(of: sideNav, matching: find.text(label)),
+        findsOneWidget,
+        reason: label,
       );
-      expect(button, findsOneWidget);
-      await tester.tap(button);
-      await tester.pumpAndSettle();
-      expect(find.text(entry.$2), findsOneWidget);
-      router.pop();
-      await tester.pumpAndSettle();
     }
 
-    // 矮横屏（如手机横屏）下侧边栏可滚动，不发生溢出。
+    final browse = find.byKey(const ValueKey('side-nav-browse'));
+    await tester.tap(browse);
+    await tester.pumpAndSettle();
+    expect(find.text('page-browse-history'), findsOneWidget);
+    router.pop();
+    await tester.pumpAndSettle();
+
+    // 矮横屏（如手机横屏）下侧边栏不溢出。
     tester.view.physicalSize = const Size(800, 360);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);

@@ -240,14 +240,14 @@ void main() {
     );
 
     expect(
-      tester.getTopLeft(find.text('第3话')).dx,
-      lessThan(tester.getTopLeft(find.text('第1话')).dx),
+      tester.getTopLeft(find.text('第1话')).dx,
+      lessThan(tester.getTopLeft(find.text('第3话')).dx),
     );
     await tester.tap(find.byKey(const ValueKey('local-comic-sort')));
     await tester.pumpAndSettle();
     expect(
-      tester.getTopLeft(find.text('第1话')).dx,
-      lessThan(tester.getTopLeft(find.text('第3话')).dx),
+      tester.getTopLeft(find.text('第3话')).dx,
+      lessThan(tester.getTopLeft(find.text('第1话')).dx),
     );
   });
 
@@ -316,6 +316,11 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('reader_auto_locate_last_read_chapter'), isTrue);
 
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 2000),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('单行本(40)'));
     await tester.pumpAndSettle();
     final target = find.text('单行本第31话').first;

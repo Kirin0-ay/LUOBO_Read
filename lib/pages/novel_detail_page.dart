@@ -23,6 +23,7 @@ import '../theme/app_typography.dart';
 import '../utils/app_logger.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/download_manager.dart';
+import '../utils/novel_favorite_store.dart';
 import '../utils/time_format.dart';
 import '../utils/toast.dart';
 import '../widgets/app_hero.dart';
@@ -70,6 +71,7 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
   late final UserManager _user = ref.read(userManagerProvider);
   late final _downloads = ref.read(novelDownloadManagerProvider);
   late final _bookmarkStore = ref.read(novelBookmarkStoreProvider);
+  final _favoriteStore = NovelFavoriteStore();
 
   /// 这部轻小说是否已出现在书签页（只有分组也算）。
   bool _bookmarkGrouped = false;
@@ -104,7 +106,6 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
   int _volumeGeneration = 0;
   int _queryGeneration = 0;
   int _progressGeneration = 0;
-  int _accountGeneration = 0;
 
   @override
   void initState() {
@@ -121,7 +122,9 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
     _user.addListener(_onAccountChanged);
     _downloads.addListener(_onDownloadsChanged);
     _bookmarkStore.addListener(_onBookmarksChanged);
+    _favoriteStore.addListener(_onFavoritesChanged);
     unawaited(_loadBookmarkGroup());
+    unawaited(_loadFavorites());
     unawaited(_initializePage());
   }
 
@@ -133,6 +136,16 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
   void _onBookmarksChanged() {
     if (!mounted) return;
     setState(() => _bookmarkGrouped = _bookmarkStore.hasGroup(widget.pathWord));
+  }
+
+  Future<void> _loadFavorites() async {
+    await _favoriteStore.init();
+    _onFavoritesChanged();
+  }
+
+  void _onFavoritesChanged() {
+    if (!mounted) return;
+    setState(() => _collected = _favoriteStore.isFavorite(widget.pathWord));
   }
 
   /// 右上角书签按钮：把这部轻小说加进书签页。只登记分组、不写具体书签，
@@ -184,7 +197,6 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
   void didUpdateWidget(covariant NovelDetailPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.pathWord == widget.pathWord) return;
-    ++_accountGeneration;
     _detail = null;
     _query = null;
     _progress = null;
@@ -194,11 +206,13 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
     _downloadSelectionMode = false;
     _collected = null;
     _collecting = false;
+    unawaited(_loadFavorites());
     unawaited(_initializePage());
   }
 
   @override
   void dispose() {
+    _favoriteStore.removeListener(_onFavoritesChanged);
     _bookmarkStore.removeListener(_onBookmarksChanged);
     _user.removeListener(_onAccountChanged);
     _downloads.removeListener(_onDownloadsChanged);
@@ -220,10 +234,8 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
     if (_token == _user.copyToken && _catalogScope == scope) return;
     _token = _user.copyToken;
     _catalogScope = scope;
-    ++_accountGeneration;
     setState(() {
       _query = null;
-      _collected = null;
       _collecting = false;
     });
     unawaited(_loadQuery());
@@ -363,18 +375,12 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
     setState(() {
       _queryLoading = true;
       _queryFailed = false;
-      _collected = null;
     });
     try {
       final query = await ref.read(novelApiProvider).getQuery(widget.pathWord);
       if (!mounted || generation != _queryGeneration) return;
       setState(() {
         _query = query;
-        // collect is a nullable collection association, never a popularity
-        // count. A failed/anonymous query must not assert "not collected".
-        _collected = _user.isCopyLoggedIn && query.isLoggedIn
-            ? query.collect != null
-            : null;
       });
     } catch (e, stack) {
       _log(e, stack, 'query');
@@ -418,57 +424,30 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
     }
   }
 
-  Future<void> _login() async {
-    await context.pushNamed(
-      AppRoutes.login,
-      queryParameters: {'copyOnly': 'true'},
-    );
-    if (mounted) await _loadQuery();
-  }
-
   Future<void> _toggleCollect() async {
-    if (_collecting) return;
-    if (!_user.isCopyLoggedIn || _query?.isLoggedIn == false) return _login();
-    final collected = _collected;
-    if (collected == null) return _loadQuery();
     final book = _detail?.book;
-    if (book == null || book.uuid.isEmpty) return;
-    final account = _accountGeneration;
-    ++_queryGeneration;
-    setState(() {
-      _collecting = true;
-      _queryLoading = false;
-    });
+    if (book == null || _collecting) return;
+    setState(() => _collecting = true);
     try {
-      await ref
-          .read(novelApiProvider)
-          .setCollected(bookUuid: book.uuid, collected: !collected);
+      final added = await _favoriteStore.toggle(book);
+      if (!mounted) return;
+      final l10n = AppLocalizations.of(context)!;
+      setState(() {
+        _collected = added;
+        _collecting = false;
+      });
+      showToast(
+        context,
+        added ? l10n.comicFavoriteAdded : l10n.comicFavoriteRemoved,
+      );
     } catch (e, stack) {
-      _log(e, stack, 'collect');
-      if (mounted && account == _accountGeneration) {
-        setState(() => _collecting = false);
-        final l10n = AppLocalizations.of(context)!;
-        showToast(
-          context,
-          l10n.novelCollectFailedDetail(novelErrorMessage(e)),
-          isError: true,
-        );
+      _log(e, stack, 'favorite');
+      if (mounted) {
+        setState(() {
+          _collected = _favoriteStore.isFavorite(widget.pathWord);
+          _collecting = false;
+        });
       }
-      return;
-    }
-    if (!mounted || account != _accountGeneration) return;
-    ++_queryGeneration;
-    setState(() {
-      _collected = !collected;
-      _queryLoading = false;
-      _collecting = false;
-    });
-    // Update the visible state as soon as the mutation succeeds. Cache cleanup
-    // is independent persistence work and must not delay the user feedback.
-    try {
-      await ref.read(novelShelfRepoProvider).invalidateCache();
-    } catch (e, stack) {
-      _log(e, stack, 'invalidate_shelf');
     }
   }
 

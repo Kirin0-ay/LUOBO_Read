@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../models/comic.dart' hide Theme;
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/app_status_colors.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/time_format.dart';
 import '../widgets/comic_card_surface.dart';
@@ -66,12 +67,32 @@ class ComicCoverCard extends StatelessWidget {
                   child: _buildHero(
                     ComicHeroTags.cover,
                     ComicCardSurface(
-                      child: CoverBrightnessFilter(
-                        child: CoverImage(
-                          url: comic.cover,
-                          width: width ?? double.infinity,
-                          height: double.infinity,
-                        ),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          CoverBrightnessFilter(
+                            child: CoverImage(
+                              url: comic.cover,
+                              width: width ?? double.infinity,
+                              height: double.infinity,
+                            ),
+                          ),
+                          IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  stops: const [0.72, 1.0],
+                                  colors: [
+                                    Colors.transparent,
+                                    Colors.black.withValues(alpha: 0.16),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -81,19 +102,29 @@ class ComicCoverCard extends StatelessWidget {
                   comic.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.bodySmall,
+                  style: tt.bodySmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 2),
                 if (showPopular || showUpdateTime)
                   Row(
                     children: [
                       if (showPopular) ...[
-                        Icon(
-                          Icons.local_fire_department,
-                          size: 12,
-                          color: cs.primary,
+                        Container(
+                          width: 16,
+                          height: 16,
+                          decoration: BoxDecoration(
+                            color: AppStatusColors.hotAccent.withValues(
+                              alpha: 0.14,
+                            ),
+                            borderRadius: BorderRadius.circular(AppRadius.xs),
+                          ),
+                          child: const Icon(
+                            Icons.local_fire_department,
+                            size: 11,
+                            color: AppStatusColors.hotAccent,
+                          ),
                         ),
-                        const SizedBox(width: 2),
+                        const SizedBox(width: 3),
                         Flexible(
                           child: Text(
                             formatPopular(comic.popular, l10n),

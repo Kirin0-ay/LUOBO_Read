@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,7 @@ import '../repositories/epub_library.dart';
 import '../repositories/novel_reader_source.dart';
 import '../repositories/novel_repository.dart';
 import '../routing/app_router.dart';
+import '../theme/app_icons.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../theme/novel_reader_theme.dart';
@@ -107,6 +109,10 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
   /// 各自在 init/dispose 与设置变化时同步 enable/disable，避免双重拦截。
   static const _volumeChannel = MethodChannel('io.github.caolib.kira/volume');
   final _systemUi = ReaderSystemUi();
+  final FocusNode _desktopFocusNode = FocusNode(
+    debugLabel: 'novel_reader_desktop',
+  );
+  Timer? _desktopWheelCooldown;
   late final NovelRepository _repository;
   late NovelReaderSource _source;
   late final NovelApi _api;
@@ -1576,6 +1582,8 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
     ++_session;
     ++_request;
     _saveTimer?.cancel();
+    _desktopWheelCooldown?.cancel();
+    _desktopFocusNode.dispose();
     _locationRevision.dispose();
     _highlightTimer?.cancel();
     _highlightFade?.dispose();
@@ -1590,6 +1598,112 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
     unawaited(_setVolumeIntercept(false));
     _volumeChannel.setMethodCallHandler(null);
     super.dispose();
+  }
+
+  bool get _desktopInputReady =>
+      !_loading &&
+      _error == null &&
+      _document != null &&
+      _document!.itemCount > 0 &&
+      ModalRoute.isCurrentOf(context) != false;
+
+  void _handleDesktopWheel(PointerSignalEvent event) {
+    if (!_paged || event is! PointerScrollEvent || !_desktopInputReady) return;
+    final delta = event.scrollDelta.dy;
+    if (delta == 0 || !delta.isFinite) return;
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed) {
+      return;
+    }
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      event.respond(allowPlatformDefault: false);
+      if (_desktopWheelCooldown?.isActive == true) return;
+      _desktopWheelCooldown = Timer(const Duration(milliseconds: 140), () {
+        _desktopWheelCooldown = null;
+      });
+      if (delta > 0) {
+        _pageViewKey.currentState?.nextPage();
+      } else {
+        _pageViewKey.currentState?.prevPage();
+      }
+    });
+  }
+
+  KeyEventResult _handleDesktopKey(FocusNode node, KeyEvent event) {
+    if (!node.hasPrimaryFocus || !_desktopInputReady) {
+      return KeyEventResult.ignored;
+    }
+    final keyboard = HardwareKeyboard.instance;
+    if (keyboard.isControlPressed ||
+        keyboard.isAltPressed ||
+        keyboard.isMetaPressed) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    if (!keyboard.isShiftPressed &&
+        (key == LogicalKeyboardKey.keyF || key == LogicalKeyboardKey.keyM)) {
+      if (event is KeyDownEvent && !event.synthesized) {
+        _setToolbarVisible(!_toolbarVisible);
+      }
+      return KeyEventResult.handled;
+    }
+    if (!_paged) return KeyEventResult.ignored;
+
+    final bool? forward;
+    if (key == LogicalKeyboardKey.space) {
+      forward = !keyboard.isShiftPressed;
+    } else if (keyboard.isShiftPressed) {
+      return KeyEventResult.ignored;
+    } else {
+      forward = switch (key) {
+        LogicalKeyboardKey.arrowRight ||
+        LogicalKeyboardKey.arrowDown ||
+        LogicalKeyboardKey.pageDown => true,
+        LogicalKeyboardKey.arrowLeft ||
+        LogicalKeyboardKey.arrowUp ||
+        LogicalKeyboardKey.pageUp => false,
+        _ => null,
+      };
+    }
+    if (forward == null) return KeyEventResult.ignored;
+    if (event is KeyDownEvent && !event.synthesized) {
+      if (forward) {
+        _pageViewKey.currentState?.nextPage();
+      } else {
+        _pageViewKey.currentState?.prevPage();
+      }
+    }
+    return KeyEventResult.handled;
+  }
+
+  Widget _wrapDesktopInput(Widget child) {
+    if (!AppPlatform.supportsDesktopReaderInput) return child;
+    return Focus(
+      focusNode: _desktopFocusNode,
+      autofocus: true,
+      onKeyEvent: _handleDesktopKey,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          child,
+          Positioned.fill(
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerSignal: _handleDesktopWheel,
+              onPointerDown: (event) {
+                if (event.kind == PointerDeviceKind.mouse &&
+                    _desktopInputReady &&
+                    !_desktopFocusNode.hasPrimaryFocus) {
+                  _desktopFocusNode.requestFocus();
+                }
+              },
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   ThemeData _themeForPalette(NovelReaderPalette palette) {
@@ -1644,7 +1758,8 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
           value: _toolbarVisible
               ? ReaderChrome.systemUiToolbar
               : ReaderChrome.systemUiImmersive,
-          child: Scaffold(
+          child: _wrapDesktopInput(
+            Scaffold(
             backgroundColor: palette.background,
             body: reading
                 ? Stack(
@@ -1708,6 +1823,7 @@ class _NovelReaderPageState extends ConsumerState<NovelReaderPage>
                       if (_toolbarVisible) toolbar,
                     ],
                   ),
+            ),
           ),
         ),
       ),

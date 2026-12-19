@@ -8,7 +8,6 @@ import 'package:luobo_read/l10n/app_localizations.dart';
 import 'package:luobo_read/models/novel.dart';
 import 'package:luobo_read/models/user_manager.dart';
 import 'package:luobo_read/pages/novel_home_page.dart';
-import 'package:luobo_read/pages/search_page.dart';
 import 'package:luobo_read/providers/novel_providers.dart';
 import 'package:luobo_read/routing/dismiss_keyboard_observer.dart';
 import 'package:luobo_read/routing/main_shell.dart';
@@ -23,8 +22,7 @@ const _profileMarker = '主导航-我的';
 const _detailMarker = '根层占位详情';
 
 enum _SearchEntry {
-  comic('漫画搜索', '/search', 1, SearchPage, Icons.search),
-  novel('轻小说搜索', '/novels', 4, NovelHomePage, Icons.auto_stories);
+  novel('轻小说搜索', '/novels', 3, NovelHomePage, Icons.auto_stories_rounded);
 
   const _SearchEntry(
     this.label,
@@ -101,10 +99,6 @@ class _FocusHarness {
                     const Scaffold(body: Center(child: Text(_comicMarker))),
               ),
             ],
-          ),
-          StatefulShellBranch(
-            preload: true,
-            routes: [GoRoute(path: '/search', builder: (_, _) => search.page)],
           ),
           StatefulShellBranch(
             preload: true,
@@ -379,7 +373,7 @@ void main() {
       final draft = '${entry.label}底栏草稿';
       await _tapAndType(tester, entry, draft);
 
-      await _tapNav(tester, Icons.person);
+      await _tapNav(tester, Icons.person_rounded);
       expect(find.text(_profileMarker), findsOneWidget);
       _expectDismissed(tester, original, draft, canRequestFocus: false);
       await _rootDetailRoundTrip(tester, harness.router, original, draft);
@@ -392,12 +386,8 @@ void main() {
       await _tapAndType(tester, entry, swipeDraft);
       // 使用普通内容区，不能用 TabBar/筛选横向滚动行代替主导航手势。
       // 默认可见序：搜索向左到书架；小说向右到漫画。
-      final offset = entry == _SearchEntry.comic
-          ? const Offset(-280, 0)
-          : const Offset(280, 0);
-      final destination = entry == _SearchEntry.comic
-          ? _bookshelfMarker
-          : _comicMarker;
+      const offset = Offset(280, 0);
+      const destination = _comicMarker;
       await _swipe(
         tester,
         find.descendant(
@@ -418,33 +408,4 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
-
-  testWidgets('漫画搜索切发现并往返根层详情后不恢复焦点，切回搜索可手动继续输入', (tester) async {
-    const entry = _SearchEntry.comic;
-    final harness = await _pumpShell(tester, entry);
-    final original = _input(tester, entry);
-    const draft = '漫画内部标签草稿';
-    await _tapAndType(tester, entry, draft);
-
-    tester.testTextInput.log.clear();
-    await tapSearchTab(tester, '发现');
-    expect(harness.search.manga.listings, hasLength(1));
-    harness.search.manga.listings.single.succeed(['隔离发现漫画']);
-    await pumpSearchFrames(tester);
-    expect(UserManager().searchTabIndex, 1);
-    expect(find.text('隔离发现漫画'), findsOneWidget);
-    _expectDismissed(tester, original, draft, canRequestFocus: false);
-    _expectNoKeyboardShow(tester);
-
-    await _rootDetailRoundTrip(tester, harness.router, original, draft);
-    expect(find.text('隔离发现漫画'), findsOneWidget);
-    tester.testTextInput.log.clear();
-    await tapSearchTab(tester, '搜索');
-    expect(UserManager().searchTabIndex, 0);
-    _expectReturned(tester, entry, original, draft);
-    _expectNoKeyboardShow(tester);
-    await _tapAndType(tester, entry, '$draft继续输入');
-    _expectNoSubmissions(harness);
-    expect(tester.takeException(), isNull);
-  });
 }

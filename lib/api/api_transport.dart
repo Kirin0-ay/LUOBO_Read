@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 
 import '../models/user_manager.dart';
+import '../sources/dio_scheduler_interceptor.dart';
+import '../sources/request_scheduler.dart';
 import '../utils/app_dio.dart';
 import '../utils/data_cache.dart';
 
@@ -48,7 +50,11 @@ class ApiTransport {
     required this.commentDio,
     required this.user,
     required this.cache,
+    RequestScheduler? scheduler,
   }) {
+    if (scheduler != null) {
+      dio.interceptors.add(RequestSchedulerInterceptor(scheduler: scheduler));
+    }
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {

@@ -20,20 +20,6 @@ class SettingIcon extends StatelessWidget {
   }
 }
 
-// ── 关于页 ──
-
-/// Inline update card rendered on the About page. Replaces the old modal
-/// update dialog — listens to [AppUpdateService.state] and surfaces an
-/// available update as an embedded card.
-class _UpdateCard extends StatefulWidget {
-  const _UpdateCard({required this.onCheckUpdate});
-
-  final VoidCallback onCheckUpdate;
-
-  @override
-  State<_UpdateCard> createState() => _UpdateCardState();
-}
-
 /// 关于页底部的一言（漫画类），低调展示；进入页面时请求，失败则不显示。
 class _HitokotoFooter extends StatefulWidget {
   const _HitokotoFooter();
@@ -66,7 +52,6 @@ class _HitokotoFooterState extends State<_HitokotoFooter> {
     final text = sentence.from.isEmpty
         ? sentence.text
         : '${sentence.text} ——${sentence.from}';
-    // 一言官方请求使用时附带跳转链接；视觉保持低调，仅整块可点。
     final url = sentence.uuid.isEmpty
         ? null
         : Uri.parse('https://hitokoto.cn?uuid=${sentence.uuid}');

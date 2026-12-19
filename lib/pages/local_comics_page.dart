@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material3_expressive_loading_indicator/material3_expressive_loading_indicator.dart';
+import 'package:path/path.dart' as p;
 
 import '../l10n/app_localizations.dart';
 import '../models/comic.dart' as comic_model;
@@ -13,9 +13,15 @@ import '../models/reader_settings.dart';
 import '../routing/app_router.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
+import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
+import '../utils/comic_archive_source.dart';
+import '../utils/comic_folder_importer.dart';
+import '../utils/comic_folder_scanner.dart';
+import '../utils/comic_folder_store.dart';
+import '../utils/comic_zip_importer.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/download_manager.dart';
 import '../utils/network_error.dart';
@@ -48,6 +54,317 @@ class LocalComicsPage extends StatefulWidget {
 
 class _LocalComicsPageState extends State<LocalComicsPage> {
   late final _downloads = widget.downloads ?? DownloadManager();
+  late final _folderStore = ComicFolderStore();
+  final Set<String> _refreshingGroups = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _folderStore.addListener(_handleFoldersChanged);
+    unawaited(
+      _folderStore.init().then((_) {
+        if (mounted) setState(() {});
+      }),
+    );
+  }
+
+  @override
+  void dispose() {
+    _folderStore.removeListener(_handleFoldersChanged);
+    super.dispose();
+  }
+
+  void _handleFoldersChanged() {
+    if (mounted) setState(() {});
+  }
+
+  String _folderErrorText(Object error, AppLocalizations l10n) {
+    if (error is ComicFolderScanException) {
+      return error.code == 'no_zips'
+          ? l10n.comicFolderNoZips
+          : l10n.comicFolderNotFound;
+    }
+    if (error is ComicZipException) {
+      return switch (error.code) {
+        'empty' => l10n.comicZipEmpty,
+        'too_large' => l10n.comicZipTooLarge,
+        'io' => l10n.comicZipIoError,
+        _ => l10n.comicZipCorrupted,
+      };
+    }
+    return error.toString();
+  }
+
+  bool _isSameOrInsidePath(String path, String parent) {
+    final pathKey = comicFolderKey(path);
+    final parentKey = comicFolderKey(parent);
+    if (pathKey == parentKey) return true;
+    final prefix = parentKey.endsWith(p.separator)
+        ? parentKey
+        : '$parentKey${p.separator}';
+    return pathKey.startsWith(prefix);
+  }
+
+  String? _comicSourceFilePath(ComicLocalContentEntry item) {
+    final info = item.info;
+    final cover = info.coverPath;
+    if (cover != null && cover.isNotEmpty) {
+      final decoded = ComicArchiveSource.decode(cover);
+      if (decoded != null) return decoded.zipPath;
+      final localFile = ComicFileSource.decode(cover);
+      if (localFile != null) return localFile;
+    }
+    final sourceFolder = info.sourceFolder;
+    if (sourceFolder != null && sourceFolder.isNotEmpty) return sourceFolder;
+    final importRoot = info.importRoot;
+    if (importRoot != null && importRoot.isNotEmpty) return importRoot;
+    return null;
+  }
+
+  List<LocalContentGroup> _buildGroups(List<LocalContentEntry> items) {
+    final registered = <String>[];
+    for (final folder in _folderStore.folders) {
+      final normalized = normalizeComicFolderPath(folder.path);
+      if (!registered.any(
+        (existing) => comicFolderKey(existing) == comicFolderKey(normalized),
+      )) {
+        registered.add(normalized);
+      }
+    }
+    // 只保留最外层导入文件夹，避免已导入文件夹的子文件夹单独成为分组。
+    final topRegistered = <String>[];
+    for (final folder in registered) {
+      final isNested = registered.any(
+        (other) =>
+            comicFolderKey(other) != comicFolderKey(folder) &&
+            _isSameOrInsidePath(folder, other),
+      );
+      if (!isNested) topRegistered.add(folder);
+    }
+
+    final candidateByPathWord = <String, String>{};
+    for (final item in items) {
+      if (item is! ComicLocalContentEntry) continue;
+      final filePath = _comicSourceFilePath(item);
+      String? matchedFolder;
+      if (filePath != null && filePath.isNotEmpty) {
+        for (final folder in topRegistered) {
+          if (!_isSameOrInsidePath(filePath, folder)) continue;
+          if (matchedFolder == null ||
+              comicFolderKey(folder).length >
+                  comicFolderKey(matchedFolder).length) {
+            matchedFolder = folder;
+          }
+        }
+      }
+      if (matchedFolder != null) {
+        candidateByPathWord[item.pathWord] = matchedFolder;
+        continue;
+      }
+      final resolved = resolveComicImportRoot(item.info);
+      if (resolved != null && resolved.isNotEmpty) {
+        candidateByPathWord[item.pathWord] = resolved;
+      }
+    }
+
+    final allRoots = <String>[];
+    void addRoot(String root) {
+      final key = comicFolderKey(root);
+      if (allRoots.any((existing) => comicFolderKey(existing) == key)) return;
+      allRoots.add(root);
+    }
+
+    for (final folder in topRegistered) {
+      addRoot(folder);
+    }
+    for (final root in candidateByPathWord.values) {
+      addRoot(root);
+    }
+
+    // 把子文件夹路径合并到最外层文件夹，只有导入的顶层文件夹作为分组。
+    final topRoots = <String>[];
+    for (final root in allRoots) {
+      final isNested = allRoots.any(
+        (other) =>
+            comicFolderKey(other) != comicFolderKey(root) &&
+            _isSameOrInsidePath(root, other),
+      );
+      if (!isNested) topRoots.add(root);
+    }
+
+    final rootByPathWord = <String, String>{};
+    for (final entry in candidateByPathWord.entries) {
+      final root = entry.value;
+      String? matched;
+      for (final top in topRoots) {
+        if (_isSameOrInsidePath(root, top)) {
+          matched = top;
+          break;
+        }
+      }
+      if (matched != null) rootByPathWord[entry.key] = matched;
+    }
+
+    final groups = <LocalContentGroup>[];
+    final used = <String>{};
+    for (final root in topRoots) {
+      final members = <LocalContentEntry>[];
+      for (final item in items) {
+        if (rootByPathWord[item.pathWord] == root) members.add(item);
+      }
+      used.addAll(members.map((item) => item.pathWord));
+      groups.add(
+        LocalContentGroup(
+          key: root,
+          title: p.basename(root),
+          canRefresh: true,
+          items: members,
+        ),
+      );
+    }
+    final others = items
+        .where((item) => !used.contains(item.pathWord))
+        .toList();
+    if (others.isNotEmpty) {
+      groups.add(LocalContentGroup(key: '', items: others));
+    }
+    return groups;
+  }
+
+  Future<void> _deleteFolder(String rootPath) async {
+    if (_refreshingGroups.contains(rootPath)) return;
+    final l10n = AppLocalizations.of(context)!;
+    final folderName = p.basename(rootPath);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.comicFolderDeleteTitle),
+        content: Text(l10n.comicFolderDeleteConfirm(folderName)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(l10n.cancelButton),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l10n.deleteButton),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _refreshingGroups.add(rootPath));
+    try {
+      await ComicFolderImporter(_downloads).deleteFolderComics(rootPath);
+      await _folderStore.removeFolder(rootPath);
+      if (mounted) {
+        showToast(
+          context,
+          AppLocalizations.of(context)!.comicFolderDeleteSuccess(folderName),
+        );
+      }
+    } catch (error, stack) {
+      unawaited(
+        AppLogger.instance.recordWarning(
+          error,
+          stackTrace: stack,
+          source: 'local_comics.delete_folder',
+        ),
+      );
+      if (mounted) {
+        showToast(
+          context,
+          AppLocalizations.of(
+            context,
+          )!.comicFolderImportFailed(_folderErrorText(error, l10n)),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _refreshingGroups.remove(rootPath));
+      } else {
+        _refreshingGroups.remove(rootPath);
+      }
+    }
+  }
+
+  Future<void> _refreshFolder(String rootPath) async {
+    if (_refreshingGroups.contains(rootPath)) return;
+    final l10n = AppLocalizations.of(context)!;
+    setState(() => _refreshingGroups.add(rootPath));
+    try {
+      final outcome = await ComicFolderImporter(
+        _downloads,
+      ).syncFolder(rootPath, allowEmpty: true);
+      await _folderStore.addFolder(rootPath);
+      if (!mounted) return;
+      if (outcome.failures.isNotEmpty) {
+        final currentL10n = AppLocalizations.of(context)!;
+        await showDialog<void>(
+          context: context,
+          builder: (context) => AlertDialog(
+            scrollable: true,
+            title: Text(
+              currentL10n.comicFolderImportPartial(
+                outcome.total,
+                outcome.failures.length,
+              ),
+            ),
+            content: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final failure in outcome.failures)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: Text(
+                      '${failure.title}\n'
+                      '${_folderErrorText(failure.error, currentL10n)}',
+                    ),
+                  ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(currentL10n.closeButton),
+              ),
+            ],
+          ),
+        );
+      } else if (mounted) {
+        showToast(
+          context,
+          AppLocalizations.of(
+            context,
+          )!.comicFolderRefreshSuccess(outcome.imported),
+        );
+      }
+    } catch (error, stack) {
+      unawaited(
+        AppLogger.instance.recordWarning(
+          error,
+          stackTrace: stack,
+          source: 'local_comics.refresh_folder',
+        ),
+      );
+      if (mounted) {
+        showToast(
+          context,
+          AppLocalizations.of(
+            context,
+          )!.comicFolderImportFailed(_folderErrorText(error, l10n)),
+          isError: true,
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _refreshingGroups.remove(rootPath));
+      } else {
+        _refreshingGroups.remove(rootPath);
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -72,13 +389,26 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       initDownloads: _downloads.init,
       getLocalItems: () => _downloads
           .localComics()
-          .map((entry) => ComicLocalContentEntry(entry))
+          .where(
+            (entry) =>
+                !RemoteComicSource.isRemotePathWord(entry.info.comic.pathWord),
+          )
+          .map(
+            (entry) => ComicLocalContentEntry(
+              entry,
+              importedLabel: l10n.localZipComicSubtitle,
+            ),
+          )
           .toList(),
       deleteLocalItems: (pathWords) => _downloads.deleteLocalComics(pathWords),
       onOpenDetail: (context, pathWord) => context.pushNamed(
         AppRoutes.localComicDetail,
         pathParameters: {'pathWord': pathWord},
       ),
+      buildGroups: _buildGroups,
+      onRefreshGroup: _refreshFolder,
+      onDeleteGroup: _deleteFolder,
+      refreshingGroupKeys: _refreshingGroups,
     );
   }
 }
@@ -107,7 +437,7 @@ class _LocalComicDetailPageState extends State<LocalComicDetailPage> {
   final _chapterGridKey = GlobalKey();
   final Set<String> _selectedChapterIds = {};
   bool _selectionMode = false;
-  bool _reversed = true;
+  bool _reversed = false;
   bool _didPopAfterDeletion = false;
   bool _briefExpanded = false;
   bool _savingAutoLocate = false;
@@ -741,27 +1071,33 @@ class _LocalComicDetailPageState extends State<LocalComicDetailPage> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              ClipRRect(
-                borderRadius: AppRadius.mdR,
-                child: SizedBox(
-                  width: 120,
-                  height: 160,
-                  child:
-                      info.coverPath != null &&
-                          File(info.coverPath!).existsSync()
-                      ? CoverBrightnessFilter(
-                          child: Image.file(
-                            File(info.coverPath!),
-                            fit: BoxFit.cover,
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: AppRadius.lgR,
+                  boxShadow: AppShadows.md(cs),
+                ),
+                child: ClipRRect(
+                  borderRadius: AppRadius.lgR,
+                  child: SizedBox(
+                    width: 120,
+                    height: 160,
+                    child:
+                        info.coverPath != null &&
+                            LocalImageSource.exists(info.coverPath!)
+                        ? CoverBrightnessFilter(
+                            child: Image(
+                              image: LocalImageSource.provider(info.coverPath!),
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : Container(
+                            color: cs.surfaceContainerHighest,
+                            child: Icon(
+                              Icons.broken_image,
+                              color: cs.onSurfaceVariant,
+                            ),
                           ),
-                        )
-                      : Container(
-                          color: cs.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.broken_image,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
+                  ),
                 ),
               ),
               const SizedBox(width: AppSpacing.lg),
@@ -786,22 +1122,22 @@ class _LocalComicDetailPageState extends State<LocalComicDetailPage> {
                             InfoChip(
                               icon: Icons.timelapse,
                               label: comic.status!['display']?.toString() ?? '',
-                              color: cs.primaryContainer,
-                              textColor: cs.onPrimaryContainer,
+                              color: cs.primary.withValues(alpha: 0.12),
+                              textColor: cs.primary,
                             ),
                           if (comic.region != null)
                             InfoChip(
                               icon: Icons.public,
                               label: comic.region!['display']?.toString() ?? '',
-                              color: cs.secondaryContainer,
-                              textColor: cs.onSecondaryContainer,
+                              color: cs.secondary.withValues(alpha: 0.12),
+                              textColor: cs.secondary,
                             ),
                           for (final theme in comic.themes)
                             ThemeChip(
                               theme: theme,
                               onTap: () => _openThemeWorks(theme),
-                              color: cs.tertiaryContainer,
-                              textColor: cs.onTertiaryContainer,
+                              color: cs.tertiary.withValues(alpha: 0.12),
+                              textColor: cs.tertiary,
                             ),
                         ],
                       ),
@@ -1043,7 +1379,7 @@ class _LocalComicDetailPageState extends State<LocalComicDetailPage> {
   }
 }
 
-class _LocalChapterCard extends StatelessWidget {
+class _LocalChapterCard extends StatefulWidget {
   final DownloadedChapterSummary summary;
   final bool selected;
   final bool isLastRead;
@@ -1067,40 +1403,71 @@ class _LocalChapterCard extends StatelessWidget {
   });
 
   @override
+  State<_LocalChapterCard> createState() => _LocalChapterCardState();
+}
+
+class _LocalChapterCardState extends State<_LocalChapterCard> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    final brightness = Theme.of(context).brightness;
-    final background = selected
-        ? cs.secondaryContainer
-        : isLastRead
-        ? cs.primaryContainer
-        : isRead
-        ? Color.alphaBlend(
-            cs.primary.withValues(
-              alpha: brightness == Brightness.dark ? 0.16 : 0.08,
-            ),
-            cs.surfaceContainerLow,
-          )
-        : cs.surfaceContainerLow;
-    final foreground = selected
-        ? cs.onSecondaryContainer
-        : isLastRead
-        ? cs.onPrimaryContainer
-        : isRead
-        ? cs.onSurface.withValues(
-            alpha: brightness == Brightness.dark ? 0.70 : 0.62,
-          )
-        : cs.onSurface;
-    final subtitleColor = selected
-        ? foreground.withValues(alpha: 0.8)
-        : isRead && !isLastRead
-        ? cs.onSurfaceVariant.withValues(
-            alpha: brightness == Brightness.dark ? 0.72 : 0.62,
-          )
-        : cs.onSurfaceVariant;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final selected = widget.selected;
+    final isLastRead = widget.isLastRead;
+    final isRead = widget.isRead;
 
+    final Color baseBackground;
+    final Color foreground;
+    final Color borderColor;
+    final double borderWidth;
+    final Color subtitleColor;
+
+    if (selected) {
+      baseBackground = cs.secondaryContainer;
+      foreground = cs.onSecondaryContainer;
+      borderColor = cs.primary;
+      borderWidth = 1.4;
+      subtitleColor = foreground.withValues(alpha: 0.8);
+    } else if (isLastRead) {
+      baseBackground = Color.alphaBlend(
+        cs.primary.withValues(alpha: isDark ? 0.22 : 0.14),
+        cs.surfaceContainerLow,
+      );
+      foreground = cs.primary;
+      borderColor = cs.primary.withValues(alpha: 0.65);
+      borderWidth = 1.2;
+      subtitleColor = cs.primary.withValues(alpha: 0.78);
+    } else if (isRead) {
+      baseBackground = Color.alphaBlend(
+        cs.primary.withValues(alpha: isDark ? 0.10 : 0.05),
+        cs.surfaceContainerLow,
+      );
+      foreground = cs.onSurface.withValues(alpha: isDark ? 0.62 : 0.56);
+      borderColor = cs.outlineVariant.withValues(alpha: isDark ? 0.62 : 0.56);
+      borderWidth = 0.6;
+      subtitleColor = cs.onSurfaceVariant.withValues(
+        alpha: isDark ? 0.62 : 0.56,
+      );
+    } else {
+      baseBackground = cs.surfaceContainerLow;
+      foreground = cs.onSurface;
+      borderColor = cs.outlineVariant.withValues(alpha: isDark ? 0.22 : 0.45);
+      borderWidth = 0.6;
+      subtitleColor = cs.onSurfaceVariant;
+    }
+
+    final hovered = _hovered && !selected;
+    final background = hovered
+        ? Color.alphaBlend(cs.primary.withValues(alpha: 0.06), baseBackground)
+        : baseBackground;
+    final effectiveBorder = hovered
+        ? cs.primary.withValues(alpha: 0.35)
+        : borderColor;
+
+    final summary = widget.summary;
     final isPartial = summary.isPartial;
     final statusText = '${summary.pageCount}P';
     final partialText = isPartial
@@ -1111,120 +1478,116 @@ class _LocalChapterCard extends StatelessWidget {
         : statusText;
     final partialColor = cs.error;
 
-    return Stack(
-      children: [
-        AnimatedContainer(
-          duration: adaptiveDuration(
-            context,
-            const Duration(milliseconds: 160),
-          ),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: AppRadius.mdR,
-            border: Border.all(
-              color: cs.primary.withValues(alpha: isLocateHighlighted ? 1 : 0),
-              width: 2,
+    return MouseRegion(
+      onEnter: (_) {
+        if (!_hovered) setState(() => _hovered = true);
+      },
+      onExit: (_) {
+        if (_hovered) setState(() => _hovered = false);
+      },
+      child: Stack(
+        children: [
+          AnimatedContainer(
+            duration: adaptiveDuration(
+              context,
+              const Duration(milliseconds: 160),
             ),
-          ),
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: AppRadius.mdR,
-            border: Border.all(
-              color: selected
-                  ? cs.primary
-                  : cs.outlineVariant.withValues(
-                      alpha: brightness == Brightness.dark ? 0.22 : 0.45,
-                    ),
-              width: selected ? 1.4 : 0.6,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(
-                  alpha: brightness == Brightness.dark ? 0.30 : 0.14,
-                ),
-                blurRadius: brightness == Brightness.dark ? 12 : 14,
-                spreadRadius: brightness == Brightness.dark ? 0 : -1,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: AppRadius.mdR,
-            child: InkWell(
+            foregroundDecoration: BoxDecoration(
               borderRadius: AppRadius.mdR,
-              onTap: onTap,
-              onLongPress: onLongPress,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 6,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        summary.chapterName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.center,
-                        style: tt.bodySmall?.copyWith(
-                          color: foreground,
-                          fontWeight: isLastRead || selected
-                              ? FontWeight.bold
-                              : FontWeight.normal,
+              border: Border.all(
+                color: cs.primary.withValues(
+                  alpha: widget.isLocateHighlighted ? 1 : 0,
+                ),
+                width: 2,
+              ),
+            ),
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: AppRadius.mdR,
+              border: Border.all(color: effectiveBorder, width: borderWidth),
+              boxShadow: _hovered && !selected
+                  ? AppShadows.md(cs)
+                  : AppShadows.sm(cs),
+            ),
+            child: Material(
+              color: Colors.transparent,
+              borderRadius: AppRadius.mdR,
+              child: InkWell(
+                borderRadius: AppRadius.mdR,
+                onTap: widget.onTap,
+                onLongPress: widget.onLongPress,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          summary.chapterName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: tt.bodySmall?.copyWith(
+                            color: foreground,
+                            fontWeight: isLastRead || selected
+                                ? FontWeight.bold
+                                : FontWeight.normal,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        textAlign: TextAlign.center,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: tt.labelSmall?.copyWith(
-                          color: isPartial ? partialColor : subtitleColor,
-                          fontSize: 12,
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.labelSmall?.copyWith(
+                            color: isPartial ? partialColor : subtitleColor,
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        ),
-        if (selectionMode)
-          Positioned(
-            top: 6,
-            right: 6,
-            child: Icon(
-              selected ? Icons.check_circle : Icons.radio_button_unchecked,
-              size: 18,
-              color: selected ? cs.primary : cs.onSurfaceVariant,
+          if (widget.selectionMode)
+            Positioned(
+              top: 6,
+              right: 6,
+              child: Icon(
+                selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 18,
+                color: selected ? cs.primary : cs.onSurfaceVariant,
+              ),
             ),
-          ),
-        if (isPartial && !selectionMode && onRetry != null)
-          Positioned(
-            top: 4,
-            left: 4,
-            child: InkWell(
-              onTap: onRetry,
-              borderRadius: BorderRadius.circular(10),
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  color: cs.errorContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.refresh,
-                  size: 14,
-                  color: cs.onErrorContainer,
+          if (isPartial && !widget.selectionMode && widget.onRetry != null)
+            Positioned(
+              top: 4,
+              left: 4,
+              child: InkWell(
+                onTap: widget.onRetry,
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    color: cs.errorContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.refresh,
+                    size: 14,
+                    color: cs.onErrorContainer,
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../models/user_manager.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_status_colors.dart';
@@ -12,15 +11,14 @@ import '../utils/novel_download_manager.dart';
 import '../utils/toast.dart';
 import '../widgets/download_settings_sheet.dart';
 import '../widgets/select_tile.dart';
-import 'local_comics_page.dart';
-import 'local_novels_page.dart';
 
 part 'download_center_page_parts/queue_view.dart';
 part 'download_center_page_parts/queue_cards.dart';
 
+/// 下载中心：专注于下载队列管理与下载设置。
+/// 本地漫画与本地轻小说已统一收敛在「书架 → 本地」中，这里不再重复展示。
 class DownloadCenterPage extends StatefulWidget {
-  /// 0：漫画；1：轻小说；2：下载队列。
-  /// 轻小说开关关闭时没有小说页：1 落到漫画，≥2 落到队列。
+  /// 保留参数以兼容既有路由调用。
   final int initialTab;
   final DownloadManager? comicDownloads;
   final NovelDownloadManager? novelDownloads;
@@ -36,28 +34,13 @@ class DownloadCenterPage extends StatefulWidget {
   State<DownloadCenterPage> createState() => _DownloadCenterPageState();
 }
 
-class _DownloadCenterPageState extends State<DownloadCenterPage>
-    with TickerProviderStateMixin {
-  TabController? _tabController;
+class _DownloadCenterPageState extends State<DownloadCenterPage> {
   late final _comicDownloads = widget.comicDownloads ?? DownloadManager();
   late final _novelDownloads = widget.novelDownloads ?? NovelDownloadManager();
-  late bool _showNovel;
 
   @override
   void initState() {
     super.initState();
-    _showNovel = UserManager().showNovel;
-    _tabController = _showNovel
-        ? TabController(
-            length: 3,
-            vsync: this,
-            initialIndex: widget.initialTab.clamp(0, 2),
-          )
-        : TabController(
-            length: 2,
-            vsync: this,
-            initialIndex: widget.initialTab >= 2 ? 1 : 0,
-          );
     _comicDownloads.addListener(_onQueueChanged);
     _novelDownloads.addListener(_onQueueChanged);
     unawaited(_novelDownloads.init());
@@ -67,7 +50,6 @@ class _DownloadCenterPageState extends State<DownloadCenterPage>
   void dispose() {
     _comicDownloads.removeListener(_onQueueChanged);
     _novelDownloads.removeListener(_onQueueChanged);
-    _tabController?.dispose();
     super.dispose();
   }
 
@@ -78,74 +60,54 @@ class _DownloadCenterPageState extends State<DownloadCenterPage>
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final controller = _tabController!;
     final queueCount =
         _comicDownloads.tasks.length + _novelDownloads.tasks.length;
+    final summary = _comicDownloads.lastBatchSummary;
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(l10n.downloadCenterTitle),
-        bottom: TabBar(
-          controller: controller,
-          tabs: [
-            Tab(
-              icon: const Icon(Icons.menu_book_outlined),
-              text: l10n.comicLabel,
-            ),
-            if (_showNovel)
-              Tab(
-                icon: const Icon(Icons.auto_stories_outlined),
-                text: l10n.novelTitle,
-              ),
-            Tab(
-              icon: Badge(
-                isLabelVisible: queueCount > 0,
-                label: Text('$queueCount'),
-                child: const Icon(Icons.downloading_outlined),
-              ),
-              text: l10n.downloadQueueTab,
-            ),
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(l10n.downloadCenterTitle),
+            if (queueCount > 0) ...[
+              const SizedBox(width: AppSpacing.sm),
+              Badge(label: Text('$queueCount')),
+            ],
           ],
         ),
-      ),
-      body: TabBarView(
-        controller: controller,
-        children: [
-          LocalComicsPage(
-            embedded: true,
-            trailingAction: _settingsFab('download_settings_comic'),
+        actions: [
+          IconButton(
+            tooltip: l10n.downloadSettingsTitle,
+            onPressed: _openDownloadSettings,
+            icon: const Icon(Icons.settings_outlined),
           ),
-          if (_showNovel)
-            LocalNovelsPage(
-              embedded: true,
-              trailingAction: _settingsFab('download_settings_novel'),
+        ],
+      ),
+      body: Column(
+        children: [
+          if (summary != null)
+            _BatchSummaryBanner(
+              summary: summary,
+              onRetry: _retryFailedBatch,
+              onDismiss: _comicDownloads.clearBatchSummary,
             ),
-          _buildQueueTab(),
+          Expanded(
+            child: _UnifiedDownloadQueueView(
+              comicDownloads: _comicDownloads,
+              novelDownloads: _novelDownloads,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildQueueTab() {
-    final summary = _comicDownloads.lastBatchSummary;
-    return Column(
-      children: [
-        if (summary != null)
-          _BatchSummaryBanner(
-            summary: summary,
-            onRetry: _retryFailedBatch,
-            onDismiss: _comicDownloads.clearBatchSummary,
-          ),
-        Expanded(
-          child: _withSettingsFab(
-            _UnifiedDownloadQueueView(
-              comicDownloads: _comicDownloads,
-              novelDownloads: _novelDownloads,
-            ),
-            'download_settings_queue',
-          ),
-        ),
-      ],
+  void _openDownloadSettings() {
+    showDownloadSettingsSheet(
+      context,
+      downloads: _comicDownloads,
+      novelDownloads: _novelDownloads,
     );
   }
 
@@ -155,29 +117,6 @@ class _DownloadCenterPageState extends State<DownloadCenterPage>
     showToast(
       context,
       AppLocalizations.of(context)!.downloadBatchRequeued(added),
-    );
-  }
-
-  /// 统一打开同一个下载设置面板（同时包含漫画与轻小说配置）。
-  Widget _settingsFab(String heroTag) {
-    return FloatingActionButton(
-      heroTag: heroTag,
-      tooltip: AppLocalizations.of(context)!.downloadSettingsTitle,
-      onPressed: () => showDownloadSettingsSheet(
-        context,
-        downloads: _comicDownloads,
-        novelDownloads: _novelDownloads,
-      ),
-      child: const Icon(Icons.settings_outlined),
-    );
-  }
-
-  Widget _withSettingsFab(Widget child, String heroTag) {
-    return Stack(
-      children: [
-        Positioned.fill(child: child),
-        Positioned(right: 16, bottom: 16, child: _settingsFab(heroTag)),
-      ],
     );
   }
 }

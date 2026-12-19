@@ -25,6 +25,7 @@ import 'package:luobo_read/repositories/novel_repository.dart';
 import 'package:luobo_read/routing/app_router.dart';
 import 'package:luobo_read/utils/novel_bookmark_store.dart';
 import 'package:luobo_read/utils/novel_download_manager.dart';
+import 'package:luobo_read/utils/novel_favorite_store.dart';
 import 'package:luobo_read/utils/novel_reading_store.dart';
 import 'package:luobo_read/widgets/comment_skeleton.dart';
 import 'package:luobo_read/widgets/novel_comments_sheet.dart';
@@ -497,6 +498,7 @@ void main() {
       await SharedPreferences.getInstance(),
       persistMigrations: false,
     );
+    await NovelFavoriteStore().resetForTesting();
   });
   tearDown(teardownSecureCredentialStoreForTest);
 
@@ -1191,33 +1193,27 @@ void main() {
     expect(h.readerVolume, 'local-volume');
   });
 
-  testWidgets('收藏状态未知时点收藏只重试查询，不伪断言也不发收藏请求', (tester) async {
+  testWidgets('轻小说收藏改为本地收藏，未登录离线也不跳转登录或请求服务端', (tester) async {
     final h = _Harness();
-    h.user.switchAccount('copy-a');
     h.api.query = () async => throw const NovelApiException('offline');
     await h.pump(tester, const NovelDetailPage(pathWord: 'book'));
     await tester.pumpAndSettle();
-    // 与漫画详情页同一套文案：只有「收藏 / 已收藏」两态，
-    // 状态未知既不能说已收藏，也不该暴露第三方文案。
-    expect(find.text('已收藏'), findsNothing);
-    expect(find.text('收藏'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '已收藏'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '收藏'), findsOneWidget);
 
-    // 状态未知时点击只重试查询，不发收藏请求。
-    await tester.tap(find.text('收藏'));
+    await tester.tap(find.widgetWithText(FilledButton, '收藏'));
     await tester.pumpAndSettle();
+    expect(h.loginCopyOnly, isNull);
+    expect(find.widgetWithText(FilledButton, '已收藏'), findsOneWidget);
+    expect(NovelFavoriteStore().isFavorite('book'), isTrue);
+    expect(NovelFavoriteStore().items.single.book.name, '测试小说');
     expect(h.api.collections, isEmpty);
 
-    h.api.query = () async => const NovelQuery(isLoggedIn: true, collect: 9876);
-    await tester.tap(find.text('收藏'));
+    await tester.tap(find.widgetWithText(FilledButton, '已收藏'));
     await tester.pumpAndSettle();
-    expect(find.text('已收藏'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '收藏'), findsOneWidget);
+    expect(NovelFavoriteStore().isFavorite('book'), isFalse);
     expect(h.api.collections, isEmpty);
-
-    // 状态已知后才真正发取消收藏请求。
-    await tester.tap(find.text('已收藏'));
-    await tester.pumpAndSettle();
-    expect(h.api.collections, [('book-uuid', false)]);
-    expect(find.text('收藏'), findsOneWidget);
   });
 
   testWidgets('仅热辣登录不请求拷贝书架，入口指定copyOnly', (tester) async {

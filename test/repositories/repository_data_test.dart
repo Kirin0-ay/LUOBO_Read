@@ -48,6 +48,39 @@ void main() {
       expect(data.home.recommendations, isEmpty);
       expect(data.ranking, isEmpty);
     });
+
+    test('separates popularity ranking and recent updates', () {
+      final data = MangaHomeData(
+        home: const MangaHome(),
+        popularRanking: [
+          Comic(name: 'Popular', pathWord: 'popular', cover: '', popular: 10),
+        ],
+        recentUpdates: [
+          Comic(
+            name: 'Recent',
+            pathWord: 'recent',
+            cover: '',
+            datetimeUpdated: '2026-12-18',
+          ),
+        ],
+      );
+
+      final restored = MangaHomeData.fromJson(data.toJson());
+      expect(restored.popularRanking.single.name, 'Popular');
+      expect(restored.recentUpdates.single.name, 'Recent');
+      expect(restored.ranking.single.name, 'Recent');
+    });
+
+    test('old cache ranking key is treated as recent updates', () {
+      final restored = MangaHomeData.fromJson({
+        'home': {'banners': <dynamic>[], 'recs': <String, dynamic>{}},
+        'ranking': [
+          Comic(name: 'Legacy', pathWord: 'legacy', cover: '').toJson(),
+        ],
+      });
+      expect(restored.popularRanking, isEmpty);
+      expect(restored.recentUpdates.single.name, 'Legacy');
+    });
   });
 
   group('CopyMangaHomeData', () {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
+import '../theme/app_radius.dart';
 import '../theme/app_status_colors.dart';
 import '../theme/app_typography.dart';
 
@@ -46,22 +47,27 @@ class _ShelfCornerBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Positioned(
-      top: 0,
-      right: 0,
+      top: 6,
+      right: 6,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(
           color: backgroundColor,
-          borderRadius: const BorderRadius.only(
-            topRight: Radius.circular(12),
-            bottomLeft: Radius.circular(10),
-          ),
+          borderRadius: AppRadius.fullR,
+          border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
+          boxShadow: [
+            BoxShadow(
+              color: backgroundColor.withValues(alpha: 0.32),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Text(
           label,
           style: AppTypography.meta(
             Theme.of(context).textTheme,
-          )?.copyWith(color: foregroundColor, fontWeight: FontWeight.bold),
+          )?.copyWith(color: foregroundColor, fontWeight: FontWeight.w700),
         ),
       ),
     );

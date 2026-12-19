@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/light_manga_theme.dart';
 
 /// Unified section header row: primary-tinted leading icon + bold title +
 /// optional trailing affordance.
@@ -57,6 +58,19 @@ class SectionHeader extends StatelessWidget {
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
             children: [
+              Container(
+                width: 4,
+                height: 16,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(2),
+                  gradient: const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [LightMangaTheme.blush, LightMangaTheme.butter],
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
               if (icon case final icon?) ...[
                 Icon(icon, size: AppIconSize.lg, color: cs.primary),
                 const SizedBox(width: AppSpacing.sm),
@@ -68,12 +82,20 @@ class SectionHeader extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style:
                       titleStyle ??
-                      tt.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                      tt.titleMedium?.copyWith(fontWeight: FontWeight.w800),
                 ),
               ),
               if (onMore != null)
                 TextButton(
                   onPressed: onMore,
+                  style: TextButton.styleFrom(
+                    backgroundColor: cs.primary.withValues(alpha: 0.08),
+                    foregroundColor: cs.primary,
+                    minimumSize: const Size(0, 32),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: const StadiumBorder(),
+                  ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [

@@ -133,6 +133,86 @@ class NovelReadingStore {
     notifyChanged();
   });
 
+  /// 导出最近 [limit] 条轻小说阅读记录，供设备间同步浏览记录。
+  Future<List<Map<String, dynamic>>> exportSynced({int limit = 20}) async {
+    final recent = await readRecent(limit: limit);
+    return [for (final item in recent) item.toJson()];
+  }
+
+  /// 合并另一台设备的轻小说阅读记录，只保留最近 [limit] 条。
+  Future<void> mergeSynced(List<dynamic> rawItems, {int limit = 20}) =>
+      _enqueue((prefs) async {
+        final merged = <String, NovelReadingProgress>{};
+        final existingKeys = prefs
+            .getKeys()
+            .where((key) => key.startsWith(prefix))
+            .toList();
+        for (final key in existingKeys) {
+          final record = _read(prefs, key);
+          if (record == null) continue;
+          merged[record.pathWord] = record;
+        }
+        for (final item in rawItems) {
+          if (item is! Map) continue;
+          NovelReadingProgress incoming;
+          try {
+            incoming = NovelReadingProgress.fromJson(
+              Map<String, dynamic>.from(item),
+            );
+          } catch (error, stack) {
+            unawaited(
+              AppLogger.instance.recordWarning(
+                'Skipped invalid synced novel progress (${error.runtimeType})',
+                stackTrace: stack,
+                source: 'novel_reading_store.sync_decode',
+              ),
+            );
+            continue;
+          }
+          final existing = merged[incoming.pathWord];
+          merged[incoming.pathWord] = existing == null
+              ? incoming
+              : _mergeProgress(existing, incoming);
+        }
+        final sorted = merged.values.toList()
+          ..sort((a, b) {
+            final byTime = b.updatedAt.compareTo(a.updatedAt);
+            return byTime != 0 ? byTime : a.pathWord.compareTo(b.pathWord);
+          });
+        final kept = sorted.take(limit < 0 ? 0 : limit).toList();
+        final keepWords = kept.map((item) => item.pathWord).toSet();
+        for (final key in existingKeys) {
+          final pathWord = key.substring(prefix.length);
+          if (!keepWords.contains(pathWord)) {
+            await prefs.remove(key);
+          }
+        }
+        for (final progress in kept) {
+          final key = '$prefix${progress.pathWord}';
+          if (!await prefs.setString(key, jsonEncode(progress.toJson()))) {
+            throw StateError('Novel reading progress sync persistence failed');
+          }
+        }
+        notifyChanged();
+      });
+
+  static NovelReadingProgress _mergeProgress(
+    NovelReadingProgress a,
+    NovelReadingProgress b,
+  ) {
+    final newer = b.updatedAt.isAfter(a.updatedAt) ? b : a;
+    final older = identical(newer, a) ? b : a;
+    return newer.copyWith(
+      name: newer.name.isNotEmpty ? newer.name : older.name,
+      cover: newer.cover.isNotEmpty ? newer.cover : older.cover,
+      volumeName: newer.volumeName.isNotEmpty
+          ? newer.volumeName
+          : older.volumeName,
+      txtAddr: newer.txtAddr.isNotEmpty ? newer.txtAddr : older.txtAddr,
+      readVolumeIds: {...a.readVolumeIds, ...b.readVolumeIds},
+    );
+  }
+
   Future<T> _enqueue<T>(FutureOr<T> Function(SharedPreferences prefs) action) {
     final operation = (_queue ?? Future<void>.value()).then(
       (_) async => action(await _prefs),

@@ -32,6 +32,7 @@ extension _BookshelfToolbar on _BookshelfPageState {
                     label: Text(l10n.hasUpdate),
                     selected: _showUpdateOnly,
                     showCheckmark: false,
+                    shape: const StadiumBorder(),
                     onSelected: _setShowUpdateOnly,
                   ),
                   const SizedBox(width: AppSpacing.sm),
@@ -39,6 +40,7 @@ extension _BookshelfToolbar on _BookshelfPageState {
                     label: Text(l10n.unread),
                     selected: _showUnread,
                     showCheckmark: false,
+                    shape: const StadiumBorder(),
                     onSelected: _setShowUnread,
                   ),
                   if (cacheLabel.isNotEmpty) ...[
@@ -57,6 +59,7 @@ extension _BookshelfToolbar on _BookshelfPageState {
           ActionChip(
             avatar: const Icon(Icons.swap_vert, size: AppIconSize.md),
             label: Text(_BookshelfPageState._orderingLabel(l10n, _ordering)),
+            shape: const StadiumBorder(),
             onPressed: () => _showOrderingSheet(context),
           ),
         ],

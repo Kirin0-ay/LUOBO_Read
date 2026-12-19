@@ -59,7 +59,7 @@ class _CopyCollapsibleSectionState extends State<_CopyCollapsibleSection> {
         children: [
           Material(
             color: _expanded ? Colors.transparent : cs.surfaceBright,
-            borderRadius: AppRadius.mdR,
+            borderRadius: AppRadius.lgR,
             clipBehavior: Clip.antiAlias,
             child: Semantics(
               expanded: _expanded,
@@ -75,6 +75,14 @@ class _CopyCollapsibleSectionState extends State<_CopyCollapsibleSection> {
                       if (widget.onMore != null)
                         TextButton(
                           onPressed: widget.onMore,
+                          style: TextButton.styleFrom(
+                            backgroundColor: cs.primary.withValues(alpha: 0.08),
+                            foregroundColor: cs.primary,
+                            minimumSize: const Size(0, 32),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const StadiumBorder(),
+                          ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -140,7 +148,7 @@ class _CopyTopicEntry extends StatelessWidget {
       child: Material(
         color: cs.surfaceBright,
         clipBehavior: Clip.antiAlias,
-        borderRadius: AppRadius.mdR,
+        borderRadius: AppRadius.lgR,
         child: InkWell(
           onTap: onTap,
           child: Padding(
@@ -311,7 +319,6 @@ class _CopyRankingTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
 
     final boards = <(String, List<Comic>, String)>[
@@ -328,14 +335,18 @@ class _CopyRankingTabs extends StatelessWidget {
             Row(
               children: [
                 Container(
-                  width: 3,
-                  height: 14,
+                  width: 4,
+                  height: 16,
                   decoration: BoxDecoration(
-                    color: cs.primary,
-                    borderRadius: AppRadius.fullR,
+                    borderRadius: BorderRadius.circular(2),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [LightMangaTheme.blush, LightMangaTheme.butter],
+                    ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
                 Text(
                   title,
                   style: tt.labelLarge?.copyWith(fontWeight: FontWeight.bold),

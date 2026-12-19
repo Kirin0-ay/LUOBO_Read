@@ -92,7 +92,6 @@ class _GeneralPageState extends State<GeneralPage> {
     final isWide =
         ScreenLayout.contentWidth(screenWidth) >= ScreenLayout.wideBreakpoint;
 
-    // 宽屏双栏:左列设置组,右列备份 + 重置;窄屏维持单列纵向排布。
     final settingsGroup = SettingTileGroup(
       children: [
         SwitchListTile(
@@ -142,16 +141,6 @@ class _GeneralPageState extends State<GeneralPage> {
         ),
       ],
     );
-    final aiConfigGroup = SettingTileGroup(
-      children: [
-        ListTile(
-          leading: const Icon(Icons.smart_toy_outlined),
-          title: Text(l10n.aiConfigTitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.pushNamed(AppRoutes.aiConfig),
-        ),
-      ],
-    );
     final resetGroup = SettingTileGroup(
       children: [
         ListTile(
@@ -180,21 +169,11 @@ class _GeneralPageState extends State<GeneralPage> {
               children: [
                 Expanded(child: settingsGroup),
                 const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    children: [
-                      aiConfigGroup,
-                      const SizedBox(height: AppSpacing.md),
-                      resetGroup,
-                    ],
-                  ),
-                ),
+                Expanded(child: resetGroup),
               ],
             )
           else ...[
             settingsGroup,
-            const SizedBox(height: AppSpacing.md),
-            aiConfigGroup,
             const SizedBox(height: AppSpacing.md),
             resetGroup,
           ],

@@ -21,6 +21,9 @@ extension UserManagerReaderPart on UserManager {
   Future<void> setReaderDoublePageCoverAlone(bool enabled) =>
       reader.setDoublePageCoverAlone(enabled);
 
+  Future<void> setReaderSplitWideSpreads(bool enabled) =>
+      reader.setSplitWideSpreads(enabled);
+
   Future<void> setReaderPageRTL(bool rtl) => reader.setPageRTL(rtl);
 
   Future<void> setReaderPageVertical(bool vertical) =>
@@ -66,6 +69,18 @@ extension UserManagerReaderPart on UserManager {
 
   Future<void> setReaderUpscaleServerUrl(String url) =>
       reader.setUpscaleServerUrl(url);
+
+  Future<void> setReaderUpscaleServerLanUrl(String url) =>
+      reader.setUpscaleServerLanUrl(url);
+
+  Future<void> setReaderUpscaleServerRemoteUrl(String url) =>
+      reader.setUpscaleServerRemoteUrl(url);
+
+  Future<void> setReaderUpscaleServerAutoSwitch(bool enabled) =>
+      reader.setUpscaleServerAutoSwitch(enabled);
+
+  Future<void> setReaderAutoCropMargins(bool enabled) =>
+      reader.setAutoCropMargins(enabled);
 
   Future<void> setCommentCompactLayout(bool compact) =>
       comment.setCompactLayout(compact);

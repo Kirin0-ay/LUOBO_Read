@@ -32,6 +32,47 @@ bool FlutterWindow::OnCreate() {
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
+  window_channel_ =
+      std::make_unique<flutter::MethodChannel<flutter::EncodableValue>>(
+          flutter_controller_->engine()->messenger(), "luobo/window",
+          &flutter::StandardMethodCodec::GetInstance());
+  window_channel_->SetMethodCallHandler(
+      [this](const flutter::MethodCall<flutter::EncodableValue>& call,
+             std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>>
+                 result) {
+        if (call.method_name() != "setTitleBarColor") {
+          result->NotImplemented();
+          return;
+        }
+        const auto* arguments =
+            std::get_if<flutter::EncodableMap>(call.arguments());
+        if (arguments == nullptr) {
+          result->Error("bad_args", "expected map arguments");
+          return;
+        }
+        int64_t argb = 0;
+        bool dark = false;
+        auto color_it = arguments->find(flutter::EncodableValue("color"));
+        if (color_it != arguments->end()) {
+          if (const auto* v = std::get_if<int64_t>(&color_it->second)) {
+            argb = *v;
+          } else if (const auto* v32 =
+                         std::get_if<int32_t>(&color_it->second)) {
+            argb = *v32;
+          }
+        }
+        auto dark_it = arguments->find(flutter::EncodableValue("dark"));
+        if (dark_it != arguments->end()) {
+          if (const auto* v = std::get_if<bool>(&dark_it->second)) {
+            dark = *v;
+          }
+        }
+        const COLORREF color =
+            RGB((argb >> 16) & 0xFF, (argb >> 8) & 0xFF, argb & 0xFF);
+        SetTitleBarColor(color, dark);
+        result->Success();
+      });
+
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
     this->Show();
     SyncInitialDpi();
@@ -63,6 +104,10 @@ void FlutterWindow::SyncInitialDpi() {
 }
 
 void FlutterWindow::OnDestroy() {
+  if (window_channel_) {
+    window_channel_->SetMethodCallHandler(nullptr);
+    window_channel_.reset();
+  }
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

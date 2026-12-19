@@ -324,6 +324,139 @@ class ReadingHistory {
     });
   }
 
+  /// 导出最近 [limit] 条本地阅读记录，供电脑与手机同步浏览记录。
+  static Future<List<Map<String, dynamic>>> exportRecent({
+    int limit = 20,
+  }) async {
+    final recent = await readRecent(limit: limit);
+    return [
+      for (final entry in recent)
+        {'pathWord': entry.pathWord, ...entry.record.toJson()},
+    ];
+  }
+
+  /// 合并另一台设备的阅读记录，并按时间只保留最近 [limit] 条。
+  static Future<void> mergeSynced(
+    List<dynamic> rawItems, {
+    int limit = 20,
+  }) async {
+    await flush();
+    await _enqueue((prefs) async {
+      final merged = <String, ReadingRecord>{};
+      final existingKeys = prefs
+          .getKeys()
+          .where((key) => key.startsWith(_prefix))
+          .toList();
+      for (final key in existingKeys) {
+        final pathWord = _pathWordOf(key);
+        final record = _readKey(prefs, key);
+        if (pathWord.isEmpty || record == null || record.chapterUuid.isEmpty) {
+          continue;
+        }
+        final current = merged[pathWord];
+        merged[pathWord] = current == null
+            ? record
+            : _mergeRecord(current, record);
+      }
+      for (final item in rawItems) {
+        if (item is! Map) continue;
+        final map = Map<String, dynamic>.from(item);
+        final pathWord = (map['pathWord']?.toString() ?? '').trim();
+        if (pathWord.isEmpty) continue;
+        final record = ReadingRecord.fromJson(map);
+        if (record.chapterUuid.isEmpty) continue;
+        final existing = merged[pathWord];
+        merged[pathWord] = existing == null
+            ? record
+            : _mergeRecord(existing, record);
+      }
+      final sorted = merged.entries.toList()
+        ..sort((a, b) {
+          final aTime = a.value.updatedAt;
+          final bTime = b.value.updatedAt;
+          final byTime = aTime == null
+              ? bTime == null
+                    ? 0
+                    : 1
+              : bTime == null
+              ? -1
+              : bTime.compareTo(aTime);
+          return byTime != 0 ? byTime : a.key.compareTo(b.key);
+        });
+      final kept = sorted.take(limit < 0 ? 0 : limit).toList();
+      final keepWords = kept.map((entry) => entry.key).toSet();
+      for (final key in existingKeys) {
+        if (!keepWords.contains(_pathWordOf(key))) {
+          await prefs.remove(key);
+        }
+      }
+      for (final entry in kept) {
+        for (final key in existingKeys) {
+          if (_pathWordOf(key) == entry.key && prefs.containsKey(key)) {
+            await prefs.remove(key);
+          }
+        }
+        await _writeMergedRecord(prefs, entry.key, entry.value);
+      }
+      changes.value++;
+    });
+  }
+
+  static ReadingRecord _mergeRecord(ReadingRecord a, ReadingRecord b) {
+    final newer = _isRecordNewer(b, a) ? b : a;
+    final older = identical(newer, a) ? b : a;
+    final aTime = a.updatedAt;
+    final bTime = b.updatedAt;
+    final updatedAt = aTime == null
+        ? bTime
+        : bTime == null
+        ? aTime
+        : (aTime.isAfter(bTime) ? aTime : bTime);
+    return ReadingRecord(
+      chapterUuid: newer.chapterUuid,
+      chapterName: newer.chapterName,
+      comicName: newer.comicName.isNotEmpty ? newer.comicName : older.comicName,
+      cover: newer.cover.isNotEmpty ? newer.cover : older.cover,
+      chapterListPage: newer.chapterListPage ?? older.chapterListPage,
+      page: newer.page,
+      totalPage: newer.totalPage > 0 ? newer.totalPage : older.totalPage,
+      readChapterUuids: {...a.readChapterUuids, ...b.readChapterUuids},
+      group: newer.group ?? older.group,
+      updatedAt: updatedAt,
+    );
+  }
+
+  static Future<void> _writeMergedRecord(
+    SharedPreferences prefs,
+    String pathWord,
+    ReadingRecord record,
+  ) async {
+    final group = record.group;
+    final readChapterUuids =
+        record.readChapterUuids.where((e) => e.isNotEmpty).toList()..sort();
+    final data = jsonEncode({
+      if (group != null && group.isNotEmpty) 'group': group,
+      if (record.comicName.isNotEmpty) 'comicName': record.comicName,
+      if (record.cover.isNotEmpty) 'cover': record.cover,
+      'chapterUuid': record.chapterUuid,
+      'chapterName': record.chapterName,
+      if (record.chapterListPage != null)
+        'chapterListPage': record.chapterListPage,
+      'page': record.page,
+      'totalPage': record.totalPage,
+      'updatedAt': ?record.updatedAt?.toIso8601String(),
+      if (readChapterUuids.isNotEmpty) 'readChapterUuids': readChapterUuids,
+    });
+    if (group == null || group.isEmpty) {
+      await _setString(prefs, _legacyKey(pathWord), data);
+      return;
+    }
+    await _setString(prefs, _groupKey(pathWord, group), data);
+    if (group == defaultGroup) {
+      await _setString(prefs, _legacyKey(pathWord), data);
+    }
+  }
+
   /// 删除作品的全部分组与旧键；先前待写位置不能在删除后复活。
   static Future<void> removeProgress(String pathWord) =>
       _removeWhere((key) => _pathWordOf(key) == pathWord);
@@ -546,4 +679,50 @@ class ReadingRecord {
     this.group,
     this.updatedAt,
   });
+
+  factory ReadingRecord.fromJson(Map<String, dynamic> json) {
+    final readRaw = json['readChapterUuids'];
+    final chapterUuid = json['chapterUuid']?.toString() ?? '';
+    final read = <String>{
+      if (readRaw is List)
+        for (final item in readRaw)
+          if (item.toString().isNotEmpty) item.toString(),
+      if (chapterUuid.isNotEmpty) chapterUuid,
+    };
+    return ReadingRecord(
+      chapterUuid: chapterUuid,
+      chapterName: json['chapterName']?.toString() ?? '',
+      comicName: json['comicName']?.toString() ?? '',
+      cover: json['cover']?.toString() ?? '',
+      chapterListPage: _intOf(json['chapterListPage']),
+      page: _intOf(json['page']) ?? 1,
+      totalPage: _intOf(json['totalPage']) ?? 0,
+      readChapterUuids: read,
+      group: (json['group']?.toString().trim().isEmpty ?? true)
+          ? null
+          : json['group'].toString(),
+      updatedAt: DateTime.tryParse(json['updatedAt']?.toString() ?? ''),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'chapterUuid': chapterUuid,
+    'chapterName': chapterName,
+    if (comicName.isNotEmpty) 'comicName': comicName,
+    if (cover.isNotEmpty) 'cover': cover,
+    if (chapterListPage != null) 'chapterListPage': chapterListPage,
+    'page': page,
+    'totalPage': totalPage,
+    if (readChapterUuids.isNotEmpty)
+      'readChapterUuids': readChapterUuids.toList(),
+    if (group != null && group!.isNotEmpty) 'group': group,
+    if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
+  };
+
+  static int? _intOf(Object? value) {
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    if (value is String) return int.tryParse(value);
+    return null;
+  }
 }
