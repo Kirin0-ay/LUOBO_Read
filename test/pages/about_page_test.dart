@@ -174,8 +174,8 @@ void main() {
 
     for (final (label, url) in [
       ('官网', 'https://kira.caolib.qzz.io'),
-      ('源代码', 'https://github.com/Kirin0-ay/LUOBO_Readzzz'),
-      ('反馈', 'https://github.com/Kirin0-ay/LUOBO_Readzzz/issues'),
+      ('源代码', 'https://github.com/Kirin0-ay/LUOBO_Read'),
+      ('反馈', 'https://github.com/Kirin0-ay/LUOBO_Read/issues'),
     ]) {
       testWidgets('$label直接通过外部浏览器打开正确地址', (tester) async {
         await pumpAbout(tester, width: 375);
@@ -229,8 +229,8 @@ void main() {
             expect(
               requests.single.$1.uri.path,
               channel == 'beta'
-                  ? '/repos/Kirin0-ay/LUOBO_Readzzz/releases/tags/ios-build'
-                  : '/repos/Kirin0-ay/LUOBO_Readzzz/releases/latest',
+                  ? '/repos/Kirin0-ay/LUOBO_Read/releases/tags/ios-build'
+                  : '/repos/Kirin0-ay/LUOBO_Read/releases/latest',
             );
             respond(
               0,

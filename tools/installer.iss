@@ -19,7 +19,7 @@
 #define AppName "LUOBO Read"
 #define AppVersion "1.0.0"
 #define AppPublisher "LUOBO Read"
-#define AppURL "https://github.com/Kirin0-ay/LUOBO_Readzzz"
+#define AppURL "https://github.com/Kirin0-ay/LUOBO_Read"
 #define AppExeName "luobo_read.exe"
 
 [Setup]

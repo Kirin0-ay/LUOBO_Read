@@ -9644,7 +9644,7 @@ abstract class AppLocalizations {
   /// No description provided for @userGuideFaqBody.
   ///
   /// In zh, this message translates to:
-  /// **'• 无法连接电脑服务：检查防火墙是否放行 8765（超分）与 8766（书库）端口，并确认地址与令牌填写正确。\n• 模型缺失：请勿删除 models 目录，可从安装包重新覆盖该目录。\n• 开源许可：本项目基于 Kira（MIT）并保留其版权声明，第三方依赖许可可在「关于 - 开源许可」中查看。\n• 源代码：https://github.com/Kirin0-ay/LUOBO_Readzzz\n• 问题反馈：https://github.com/Kirin0-ay/LUOBO_Readzzz/issues'**
+  /// **'• 无法连接电脑服务：检查防火墙是否放行 8765（超分）与 8766（书库）端口，并确认地址与令牌填写正确。\n• 模型缺失：请勿删除 models 目录，可从安装包重新覆盖该目录。\n• 开源许可：本项目基于 Kira（MIT）并保留其版权声明，第三方依赖许可可在「关于 - 开源许可」中查看。\n• 源代码：https://github.com/Kirin0-ay/LUOBO_Read\n• 问题反馈：https://github.com/Kirin0-ay/LUOBO_Read/issues'**
   String get userGuideFaqBody;
 
   /// No description provided for @userGuideStartButton.

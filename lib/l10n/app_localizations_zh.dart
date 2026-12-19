@@ -5337,7 +5337,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get userGuideFaqBody =>
-      '• 无法连接电脑服务：检查防火墙是否放行 8765（超分）与 8766（书库）端口，并确认地址与令牌填写正确。\n• 模型缺失：请勿删除 models 目录，可从安装包重新覆盖该目录。\n• 开源许可：本项目基于 Kira（MIT）并保留其版权声明，第三方依赖许可可在「关于 - 开源许可」中查看。\n• 源代码：https://github.com/Kirin0-ay/LUOBO_Readzzz\n• 问题反馈：https://github.com/Kirin0-ay/LUOBO_Readzzz/issues';
+      '• 无法连接电脑服务：检查防火墙是否放行 8765（超分）与 8766（书库）端口，并确认地址与令牌填写正确。\n• 模型缺失：请勿删除 models 目录，可从安装包重新覆盖该目录。\n• 开源许可：本项目基于 Kira（MIT）并保留其版权声明，第三方依赖许可可在「关于 - 开源许可」中查看。\n• 源代码：https://github.com/Kirin0-ay/LUOBO_Read\n• 问题反馈：https://github.com/Kirin0-ay/LUOBO_Read/issues';
 
   @override
   String get userGuideStartButton => '我已了解，开始使用';
@@ -10680,7 +10680,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get userGuideFaqBody =>
-      '• 無法連線電腦服務：檢查防火牆是否放行 8765（超分）與 8766（書庫）埠，並確認位址與權杖填寫正確。\n• 模型缺失：請勿刪除 models 目錄，可從安裝包重新覆蓋該目錄。\n• 開源授權：本專案基於 Kira（MIT）並保留其版權聲明，第三方依賴授權可在「關於 - 開源授權」中查看。\n• 原始碼：https://github.com/Kirin0-ay/LUOBO_Readzzz\n• 問題回饋：https://github.com/Kirin0-ay/LUOBO_Readzzz/issues';
+      '• 無法連線電腦服務：檢查防火牆是否放行 8765（超分）與 8766（書庫）埠，並確認位址與權杖填寫正確。\n• 模型缺失：請勿刪除 models 目錄，可從安裝包重新覆蓋該目錄。\n• 開源授權：本專案基於 Kira（MIT）並保留其版權聲明，第三方依賴授權可在「關於 - 開源授權」中查看。\n• 原始碼：https://github.com/Kirin0-ay/LUOBO_Read\n• 問題回饋：https://github.com/Kirin0-ay/LUOBO_Read/issues';
 
   @override
   String get userGuideStartButton => '我已了解，開始使用';

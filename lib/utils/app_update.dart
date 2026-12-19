@@ -161,11 +161,11 @@ enum AppUpdateStatus { idle, checking, available, latest, failed }
 
 class AppUpdateService {
   static const _latestReleaseUrl =
-      'https://api.github.com/repos/Kirin0-ay/LUOBO_Readzzz/releases/latest';
+      'https://api.github.com/repos/Kirin0-ay/LUOBO_Read/releases/latest';
   static const _ciReleaseUrl =
-      'https://api.github.com/repos/Kirin0-ay/LUOBO_Readzzz/releases/tags/CI';
+      'https://api.github.com/repos/Kirin0-ay/LUOBO_Read/releases/tags/CI';
   static const _iosBetaReleaseUrl =
-      'https://api.github.com/repos/Kirin0-ay/LUOBO_Readzzz/releases/tags/ios-build';
+      'https://api.github.com/repos/Kirin0-ay/LUOBO_Read/releases/tags/ios-build';
   static final Dio _dio = AppDio.create(
     source: 'app_update',
     options: BaseOptions(

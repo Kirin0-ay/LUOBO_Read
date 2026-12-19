@@ -33,9 +33,8 @@ class AboutPage extends StatefulWidget {
 class _AboutPageState extends State<AboutPage> {
   final _user = UserManager();
 
-  static const _repoUrl = 'https://github.com/Kirin0-ay/LUOBO_Readzzz';
-  static const _feedbackUrl =
-      'https://github.com/Kirin0-ay/LUOBO_Readzzz/issues';
+  static const _repoUrl = 'https://github.com/Kirin0-ay/LUOBO_Read';
+  static const _feedbackUrl = 'https://github.com/Kirin0-ay/LUOBO_Read/issues';
 
   @override
   void initState() {

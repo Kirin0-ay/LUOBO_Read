@@ -28,7 +28,7 @@ void main() {
       tagName: 'v1.5.0',
       releaseName: 'App v1.5.0',
       notes: 'notes',
-      pageUrl: 'https://github.com/Kirin0-ay/LUOBO_Readzzz/releases/tag/v1.5.0',
+      pageUrl: 'https://github.com/Kirin0-ay/LUOBO_Read/releases/tag/v1.5.0',
     );
 
     AppUpdateInfo? check({

@@ -5,17 +5,17 @@
 </p>
 
 <p align="center">
-  <img alt="License" src="https://img.shields.io/github/license/Kirin0-ay/LUOBO_Readzzz" />
-  <img alt="Issues" src="https://img.shields.io/github/issues/Kirin0-ay/LUOBO_Readzzz" />
-  <img alt="Stars" src="https://img.shields.io/github/stars/Kirin0-ay/LUOBO_Readzzz" />
-  <img alt="Downloads" src="https://img.shields.io/github/downloads/Kirin0-ay/LUOBO_Readzzz/latest/total" />
+  <img alt="License" src="https://img.shields.io/github/license/Kirin0-ay/LUOBO_Read" />
+  <img alt="Issues" src="https://img.shields.io/github/issues/Kirin0-ay/LUOBO_Read" />
+  <img alt="Stars" src="https://img.shields.io/github/stars/Kirin0-ay/LUOBO_Read" />
+  <img alt="Downloads" src="https://img.shields.io/github/downloads/Kirin0-ay/LUOBO_Read/latest/total" />
 </p>
 
 LUOBO Read 是一个基于 [Kira](https://github.com/caolib/kira)（MIT）修改的开源漫画与轻小说阅读器，支持 Windows 与 Android，内置电脑书库、局域网 / Tailscale 双地址自动切换以及 AI 实时超分阅读。
 
-- 仓库主页：<https://github.com/Kirin0-ay/LUOBO_Readzzz>
-- 问题反馈：<https://github.com/Kirin0-ay/LUOBO_Readzzz/issues>
-- 完整使用说明：[使用说明.md](使用说明.md)（应用内「关于 → 使用说明」也可随时查看）
+- 仓库主页：<https://github.com/Kirin0-ay/LUOBO_Read>
+- 问题反馈：<https://github.com/Kirin0-ay/LUOBO_Read/issues>
+- 应用内「关于 → 使用说明」也可随时查看本说明
 
 ## 功能特性
 
@@ -28,26 +28,158 @@ LUOBO Read 是一个基于 [Kira](https://github.com/caolib/kira)（MIT）修改
 
 ## 下载与版本选择
 
-发布产物统一放在 GitHub Releases：<https://github.com/Kirin0-ay/LUOBO_Readzzz/releases>
+发布产物统一放在 GitHub Releases：<https://github.com/Kirin0-ay/LUOBO_Read/releases>
 
 | 文件 | 适用设备 | 说明 |
 | --- | --- | --- |
 | `LUOBO_Read-v1.0.0-windows-x64-DirectML-setup.exe` | Windows 10/11 x64（AMD / Intel / NVIDIA 通用） | 安装程序，按向导安装，可选创建桌面快捷方式 |
-| `LUOBO_Read-v1.0.0-windows-x64-DirectML-portable.zip` | Windows 10/11 x64（全显卡通用） | 解压即用便携包，内含 DirectML 推理运行库与 11 个 2x 超分模型 |
 | `LUOBO_Read-v1.0.0-windows-x64-NVIDIA-setup.exe` | Windows 10/11 x64 + NVIDIA 独立显卡 | NVIDIA 加速版安装程序（CUDA / TensorRT 后端） |
-| `LUOBO_Read-v1.0.0-windows-x64-NVIDIA-portable.zip` | Windows 10/11 x64 + NVIDIA 独立显卡 | NVIDIA 加速版便携包 |
 | `LUOBO_Read-v1.0.0-android-arm64.apk` | Android arm64 手机 / 平板 | 与 Windows 端配合使用电脑书库与远程超分 |
 
 > 不确定显卡类型时请选择 **DirectML 通用版**。AMD、Intel 与核显设备请使用 DirectML 版；NVIDIA 独立显卡可使用 NVIDIA 专版获得更快超分速度。
 
-## 快速上手
+---
 
-1. **桌面端**：安装或解压后运行 `luobo_read.exe`。启动时会自动开启电脑书库服务（`8766` 端口），如需超分请打开「超分管理器」确认引擎与模型状态（`8765` 端口）。
-2. **手机端**：安装 Android APK。在「电脑书库」中填写电脑端显示的局域网地址，以及可选的 Tailscale 远程地址，并开启「按网络自动切换」。
-3. **超分**：Windows 端在超分管理器中选择模型并启动服务；手机端在超分设置中填写相同的双地址并开启自动切换即可在线阅读超分后的图片。
-4. **防火墙**：如手机无法连接，请在 Windows 防火墙中放行 `8765`（超分）与 `8766`（书库）端口。
+## 一、快速上手
 
-更多操作细节（桌面快捷键、Tailscale 配置、模型目录、常见问题）见 [使用说明.md](使用说明.md)。
+1. **浏览漫画与轻小说**
+   - 首页可浏览拷贝漫画与热辣漫画推荐内容，顶部搜索框可按名称搜索作品。
+   - 轻小说入口位于「小说 / 轻小说」页面，支持在线轻小说与本地 EPUB 阅读。
+2. **书架与最近阅读**
+   - 在作品详情页点击收藏后，作品会出现在「书架」中。
+   - 「最近阅读」会记录阅读进度，点击即可从上次位置继续阅读。
+3. **本地导入**
+   - 本地漫画与 EPUB 轻小说可从「本地 / 书架 → 本地」导入。
+   - Android 端也支持通过系统分享或「用其他应用打开」将 EPUB 文件直接导入应用。
+4. **双端适配**
+   - Windows 宽屏下内容区自动居中，列表支持鼠标拖拽滚动。
+   - Android 竖屏下自动使用移动布局，支持手势返回与底部导航。
+
+---
+
+## 二、桌面端操作（Windows）
+
+### 全局导航
+- `Esc`：返回上一页
+- `Alt+←`：返回上一页
+- 鼠标侧键（后退键）：返回上一页
+
+### 阅读器
+- `→` / `Space`：下一页
+- `←` / `Shift+Space`：上一页
+- 鼠标滚轮：上下滚动翻页
+- `F` 或 `M`：开关阅读器工具栏（隐藏 / 显示界面元素）
+- 全屏模式下滚动到底部会自动加载后续内容，无需手动点击「加载更多」。
+
+### 窗口与列表
+- 列表支持鼠标按住拖拽滚动。
+- 卡片与对话框采用统一圆角与主题配色，可在「外观」中切换浅色 / 深色 / AMOLED 主题与字体大小。
+
+---
+
+## 三、手机连接电脑书库
+
+电脑书库用于在手机上阅读 Windows 电脑中的本地漫画，无需把文件手动拷进手机。
+
+### 1. 电脑端
+- 启动 `luobo_read.exe` 后，应用会自动开启书库服务，默认端口 **`8766`**。
+- 在电脑端打开「电脑书库 / 远程书库」页面，可查看访问地址与令牌（Token），地址格式类似：
+  - 局域网：`http://192.168.x.x:8766/t/<令牌>`
+  - Tailscale：`http://100.x.x.x:8766/t/<令牌>`
+
+### 2. 手机端
+- 打开「电脑书库」，填写：
+  - **局域网地址**：同一 Wi-Fi 下电脑的局域网地址（含 `/t/<令牌>`）
+  - **远程 / Tailscale 地址**：手机与电脑都安装并登录 Tailscale 后，使用电脑的 Tailscale 地址（含 `/t/<令牌>`）
+- 打开 **「按网络自动切换」** 开关：
+  - 在家 / 同一局域网时自动优先使用局域网地址；
+  - 外出或切换到蜂窝网络时自动切换到 Tailscale 远程地址；
+  - 已导入的电脑书库漫画会自动重写请求地址，无需重新导入。
+- 点击「立即重新检测」可手动触发一次地址探测。
+
+### 3. 网络与防火墙
+- 手机无法连接时，请确认 Windows 防火墙已放行 **`8766`** 端口（书库）与 **`8765`** 端口（超分）。
+- 使用 Tailscale 远程访问时，请确认手机与电脑的 Tailscale 均处于已连接状态。
+- 电脑书库请求与超分请求会按现有直连规则访问局域网 / Tailscale 地址，不走代理。
+
+### 4. 加载优化
+- 手机端在阅读电脑书库漫画时，会按顺序预取后续页面并缓存解码（手机端保持 3 页预缓存）。
+- 电脑端会把 PNG 或较大的 JPEG 实时转换为 WebP 并缓存到硬盘，缓存目录仅保留最近 100 张，无需手动清理。
+
+---
+
+## 四、AI 实时超分
+
+Windows 端内置超分管理器（超分服务），可将漫画图片实时 2x 超分后供本机或手机阅读。
+
+### 1. 选择正确的版本
+
+| 文件 | 适用显卡 |
+| --- | --- |
+| `LUOBO_Read-v1.0.0-windows-x64-DirectML-setup.exe` | AMD、Intel、NVIDIA 全显卡通用（DirectML） |
+| `LUOBO_Read-v1.0.0-windows-x64-NVIDIA-setup.exe` | NVIDIA 独立显卡（CUDA / TensorRT 加速） |
+| `LUOBO_Read-v1.0.0-android-arm64.apk` | Android arm64 手机 / 平板 |
+
+- 不确定显卡型号时使用 **DirectML 通用版**。
+- NVIDIA 专版包含 `aji_cuda.dll`、`aji_trt.dll`、`aji_trtrtx.dll` 等加速后端；如系统缺少对应 CUDA / TensorRT 运行时，可在超分管理器中通过内置运行库安装工具（`tools/` 下的 `aji-runtime.exe`）按提示补全，或回退使用 DirectML 通用版。
+
+### 2. 启动与使用
+1. 在 Windows 端打开「超分管理器」。
+2. 选择适合的模型（漫画推荐 MangaJaNai 系列，插画 / 彩色页推荐 IllustrationJaNai 系列）。
+3. 点击启动超分服务，服务默认监听 **`8765`** 端口。
+4. 在电脑端阅读时，阅读器会自动调用实时超分；也可以在超分管理器中打开测试页验证。
+5. 安装完成后，超分管理器会自动检测当前显卡类型，并清理用不到的文件（例如 AMD 用户仅保留 DirectML 相关运行库）。
+
+### 3. 模型目录
+- 超分模型位于程序目录的 **`models/`** 文件夹（共 11 个 2x ONNX 模型），**请勿删除**。
+- 超分模型来源于开源项目 [the-database/MangaJaNai](https://github.com/the-database/MangaJaNai)，感谢原作者与模型训练者的开源贡献。
+- 如果模型缺失，可从安装包中重新覆盖 `models/` 目录。
+- 超分管理器不会修改或清理 `models/` 中的模型文件。
+
+### 4. 手机端远程超分
+- 在手机端超分设置中，可分别填写「局域网服务器地址」与「远程 / Tailscale 服务器地址」。
+- 打开「按网络自动切换」后，与电脑书库一致：在家走局域网，外出走 Tailscale，并显示当前连接模式（局域网 / 远程）。
+- 电脑端需要保持超分服务运行（端口 `8765`），且防火墙已放行该端口。
+
+### 5. 性能与首次加载
+- 首次启动超分需要加载模型，首次超分耗时略长；之后进入正常推理速度。
+- 彩色 / 黑白页面的模型自动选择由阅读器按页面特征完成，无需手动切换。
+
+---
+
+## 五、常见问题与反馈
+
+**Q：手机连接不上电脑书库或超分服务？**
+- 确认手机与电脑在同一局域网，或两端均已连接 Tailscale。
+- 确认 Windows 防火墙已放行 `8765` 与 `8766` 端口。
+- 确认地址中的 `http://`、端口与 `/t/<令牌>` 完整填写。
+- 在手机端点「立即重新检测」后重试。
+
+**Q：为什么换网络后已导入的电脑书库漫画打不开？**
+- 请确认已填写局域网与远程两个地址并开启「按网络自动切换」；新版会自动把旧地址重写为当前可用地址。
+
+**Q：超分服务显示未运行 / 无法启动？**
+- 在超分管理器中查看服务日志，确认 `inference/` 运行库与 `models/` 模型目录完整。
+- 确认没有其他程序占用 `8765` 端口。
+- 确认当前选择的显卡版本与安装包匹配（AMD / Intel 请使用 DirectML 版）。
+
+**Q：手机超分很慢或显卡未工作？**
+- 确认电脑端超分服务正在运行且端口可从手机访问。
+- 确认手机端超分服务器地址填写的是电脑当前可达的地址（局域网或 Tailscale）。
+
+**Q：如何反馈问题？**
+- 请在 GitHub Issues 提交，并附上应用版本、系统版本、显卡型号与复现步骤：  
+  <https://github.com/Kirin0-ay/LUOBO_Read/issues>
+
+---
+
+## 六、开源许可与致谢
+
+- **超分模型**：MangaJaNai / IllustrationJaNai 模型来源于 [the-database/MangaJaNai](https://github.com/the-database/MangaJaNai)，感谢原作者与模型训练者的开源贡献。
+- 本项目基于 [Kira](https://github.com/caolib/kira)（MIT License，Copyright (c) 2026 孤独的Lonely）修改，并保留上游 MIT 版权声明。
+- LUOBO Read 修改部分：Copyright (c) 2026 LUOBO Read contributors，项目地址 <https://github.com/Kirin0-ay/LUOBO_Read>。
+- 完整许可证见根目录 [`LICENSE`](LICENSE)。Flutter 及第三方依赖的开源许可可在应用内「关于 → 开源许可」中查看。
+- 请勿将本应用用于商业用途或未经授权传播下载的内容。
 
 ## 从源码构建
 
@@ -61,7 +193,7 @@ flutter build windows --release
 flutter build apk --release --target-platform android-arm64
 ```
 
-## 打包发布产物
+## 打包安装程序
 
 发布前先完成 Windows Release 与 Android arm64 APK 构建，然后执行：
 
@@ -69,16 +201,9 @@ flutter build apk --release --target-platform android-arm64
 python tools/build_release_packages.py
 ```
 
-脚本会检查并整理 DirectML / NVIDIA 两种显卡版本，生成便携包与 Inno Setup 安装程序（若本机已安装 Inno Setup 则自动编译 `setup.exe`，否则保留完整 `tools/installer.iss` 模板并提示编译方式），同时输出 `dist/v1.0.0/SHA256SUMS.txt`。
+脚本会检查并整理 DirectML / NVIDIA 两种显卡版本，编译 Inno Setup 安装程序（若本机已安装 Inno Setup 则自动生成 `setup.exe`，否则保留完整 `tools/installer.iss` 模板并提示编译方式），同时输出 `dist/v1.0.0/SHA256SUMS.txt`。
 
 > `models/`、`inference/`、`dist/`、`build/` 已加入 `.gitignore`，请勿将模型或构建产物提交到 Git 仓库。
-
-## 开源许可与致谢
-
-- **超分模型**：MangaJaNai / IllustrationJaNai 模型来源于 [the-database/MangaJaNai](https://github.com/the-database/MangaJaNai)，感谢原作者与模型训练者的开源贡献。
-- 本项目基于 [Kira](https://github.com/caolib/kira)（MIT License，Copyright (c) 2026 孤独的Lonely）修改，并保留上游 MIT 版权声明。
-- LUOBO Read 修改部分：Copyright (c) 2026 LUOBO Read contributors，项目地址 <https://github.com/Kirin0-ay/LUOBO_Readzzz>。
-- 完整许可证见根目录 [`LICENSE`](LICENSE)。Flutter 及第三方依赖的开源许可可在应用内「关于 → 开源许可」中查看。
 
 ## 免责声明
 
