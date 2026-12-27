@@ -1,10 +1,14 @@
-# LUOBO Read
+<img align="right" src="assets/icons/app_logo.svg" width="76" alt="LUOBO Read" />
 
-**专为 AI 实时超分漫画阅读打造的跨平台阅读器（Windows & Android）**
+# LUOBO Read · AI 超分漫画阅读器
 
-LUOBO Read 将 **MangaJaNai / IllustrationJaNai 神经网络超分辨率引擎**深度融入日常阅读流程。无论是低码率在线漫画图源，还是本地收藏的旧版扫描本，都能在翻页瞬间由本地显卡完成 **2× 实时画质重绘**——无需提前批量转码、不占海量硬盘空间，在 2K/4K 显示器与高分屏手机上直接呈现接近原版印刷的锐利墨线、干净网点与通透色彩。
+![release](docs/assets/badge-release.svg) ![platform](docs/assets/badge-platform.svg) ![upscale](docs/assets/badge-upscale.svg) ![backend](docs/assets/badge-backend.svg)
 
----
+**LUOBO Read** 是专为 AI 实时超分打造的跨平台漫画与轻小说阅读器。
+
+翻页瞬间由本机显卡完成 2× 神经网络重绘，自动区分黑白漫画与彩色插画并匹配最优模型。支持电脑显卡赋能手机远程超分、电脑本地书库直连与多漫画源统一阅读。
+
+[实测效果](#实测超分效果对比) · [AI 实时超分](#核心特性ai-实时超分漫画阅读) · [双端协同](#双端协同电脑显卡赋能手机超分--电脑书库) · [多漫画源](#多漫画源与统一超分管线) · [详细使用说明](#详细使用说明) · [常见问题](#常见问题超分与连接) · [源码构建](#从源码构建)
 
 ## 实测超分效果对比
 
