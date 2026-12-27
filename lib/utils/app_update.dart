@@ -222,7 +222,21 @@ class AppUpdateService {
         ? _iosBetaReleaseUrl
         : _ciReleaseUrl;
     final url = isBeta ? betaUrl : _latestReleaseUrl;
-    final response = await _dio.get(url);
+    Response<dynamic> response;
+    try {
+      response = await _dio.get(url);
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      if (!isBeta && (status == 403 || status == 429)) {
+        return _checkViaWebRedirect(
+          currentVersion: currentVersion,
+          skippedVersion: respectSkippedVersion
+              ? user.skippedUpdateVersion
+              : null,
+        );
+      }
+      rethrow;
+    }
     final data = jsonMap({'value': response.data}, 'value');
     if (data == null) {
       throw const FormatException('Invalid GitHub release response');
@@ -498,6 +512,76 @@ class AppUpdateService {
     return assets;
   }
 
+  /// 当 GitHub REST API 触发匿名限流（403/429）时，通过网页 /releases/latest 的
+  /// 302 重定向提取最新 tag 与发布页地址（不受 API 每小时 60 次限流影响）。
+  static Future<AppUpdateInfo?> _checkViaWebRedirect({
+    required String currentVersion,
+    String? skippedVersion,
+  }) async {
+    final webUrl = _latestReleaseUrl.replaceFirst(
+      'api.github.com/repos/',
+      'github.com/',
+    );
+    final resp = await _dio.get<dynamic>(
+      webUrl,
+      options: Options(
+        followRedirects: false,
+        validateStatus: (s) => s != null && s < 400,
+        headers: const {'Accept': 'text/html'},
+      ),
+    );
+    final location = resp.headers.value('location')?.trim() ?? '';
+    final match = RegExp(r'/releases/tag/([^/?#]+)').firstMatch(location);
+    if (match == null) {
+      throw const FormatException('无法从 GitHub 发布页解析最新版本号');
+    }
+    final tagName = Uri.decodeComponent(match.group(1)!);
+    final latestVersion = _normalizeVersion(tagName);
+    if (latestVersion.isEmpty) return null;
+
+    if (_compareVersions(latestVersion, currentVersion) <= 0) {
+      return AppUpdateInfo(
+        currentVersion: currentVersion,
+        latestVersion: currentVersion,
+        releaseName: tagName,
+        releaseNotes: '',
+        releasePageUrl: location,
+        assets: const [],
+        isCurrentVersion: true,
+      );
+    }
+    if (skippedVersion == latestVersion) return null;
+    return AppUpdateInfo(
+      currentVersion: currentVersion,
+      latestVersion: latestVersion,
+      releaseName: 'LUOBO Read $tagName',
+      releaseNotes: '检测到新版本 v$latestVersion，请前往 GitHub Releases 页面查看更新说明并下载对应平台安装包。',
+      releasePageUrl: location,
+      assets: const [],
+    );
+  }
+
+  static String _friendlyUpdateError(Object e) {
+    if (e is DioException) {
+      final status = e.response?.statusCode;
+      if (status == 403 || status == 429) {
+        return 'GitHub 请求过于频繁（HTTP $status），请稍后重试或切换网络节点';
+      }
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        return '检查更新超时，请检查网络连接或代理设置';
+      }
+      if (e.type == DioExceptionType.connectionError) {
+        return '无法连接到 GitHub，请检查网络连接或代理设置';
+      }
+      if (status != null) {
+        return '检查更新失败（HTTP $status）';
+      }
+    }
+    return '检查更新失败，请稍后重试';
+  }
+
   static bool _startupDialogShown = false;
 
   /// 每次应用启动时后台静默检查最新版本；若发现新版本则弹出更新提示。
@@ -582,7 +666,7 @@ class AppUpdateService {
       // Open-source project: surface the raw error as-is. No need to dress
       // it up — the raw message (DioException includes status code, URL,
       // type) is the most useful thing to show.
-      final detail = e.toString();
+      final detail = _friendlyUpdateError(e);
       state.value = AppUpdateState.failed(detail);
       hasUnseenUpdate.value = false;
       if (!context.mounted || auto) return;
