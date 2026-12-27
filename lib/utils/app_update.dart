@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/user_manager.dart';
@@ -497,20 +498,26 @@ class AppUpdateService {
     return assets;
   }
 
+  static bool _startupDialogShown = false;
+
+  /// 每次应用启动时后台静默检查最新版本；若发现新版本则弹出更新提示。
   static Future<void> checkOnStartup(BuildContext context) async {
-    if (!UserManager().isUpdateCheckDue()) return;
-    // Do not duplicate a manual/channel check already started during startup.
     if (state.value.status == AppUpdateStatus.checking) return;
-    await checkAndPrompt(context, auto: true);
+    await checkAndPrompt(
+      context,
+      auto: true,
+      showDialogOnAvailable: !_startupDialogShown,
+    );
   }
 
-  /// Checks for an update and writes the result to [state]. No dialog.
+  /// Checks for an update and writes the result to [state].
   /// [auto] = true: silent background check, only surfaces an available update.
   /// [auto] = false: manual check from the About page — shows a toast on
   /// latest/failed so the user gets feedback for their tap.
   static Future<void> checkAndPrompt(
     BuildContext context, {
     bool auto = false,
+    bool showDialogOnAvailable = false,
   }) async {
     final checkId = ++_checkId;
     final channel = UserManager().updateChannel;
@@ -561,6 +568,10 @@ class AppUpdateService {
       // Manual check is only triggered from About; keep the badge off so
       // leaving the page does not re-light a dot the user already saw.
       hasUnseenUpdate.value = auto;
+      if (showDialogOnAvailable && context.mounted) {
+        if (auto) _startupDialogShown = true;
+        await showUpdateDialog(context, updateInfo, isAutoPrompt: auto);
+      }
     } catch (e, st) {
       await AppLogger.instance.recordWarning(
         e,
@@ -577,6 +588,149 @@ class AppUpdateService {
       if (!context.mounted || auto) return;
       showToast(context, detail, isError: true);
     }
+  }
+
+  /// 弹出新版本更新提示对话框（显示版本号、更新日志与下载入口）。
+  static Future<void> showUpdateDialog(
+    BuildContext context,
+    AppUpdateInfo info, {
+    bool isAutoPrompt = false,
+  }) async {
+    if (!context.mounted) return;
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final platform = _currentPlatform();
+    final matchedAssets = info.assets
+        .where((a) => a.platform == platform)
+        .toList();
+
+    Future<void> openUrl(String url) async {
+      try {
+        final ok = await launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        );
+        if (!ok && context.mounted) {
+          showToast(context, '无法打开下载链接', isError: true);
+        }
+      } catch (e) {
+        if (context.mounted) {
+          showToast(context, '打开链接失败: $e', isError: true);
+        }
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Row(
+            children: [
+              Icon(Icons.system_update_rounded, color: cs.primary),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  '发现新版本',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440, maxHeight: 380),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      'v${info.currentVersion}  →  v${info.latestVersion}',
+                      style: tt.labelLarge?.copyWith(
+                        color: cs.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (info.releaseNotes.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      info.releaseNotes,
+                      style: tt.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                  if (matchedAssets.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      '当前平台安装包',
+                      style: tt.labelMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    for (final asset in matchedAssets.take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: OutlinedButton.icon(
+                          onPressed: () => openUrl(asset.downloadUrl),
+                          icon: Icon(asset.platform.icon, size: 16),
+                          label: Text(
+                            asset.sizeLabel.isEmpty
+                                ? asset.name
+                                : '${asset.name} (${asset.sizeLabel})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            if (isAutoPrompt)
+              TextButton(
+                onPressed: () async {
+                  await UserManager().setSkippedUpdateVersion(
+                    info.latestVersion,
+                  );
+                  hasUnseenUpdate.value = false;
+                  if (dialogCtx.mounted) Navigator.of(dialogCtx).pop();
+                },
+                child: const Text('忽略此版本'),
+              ),
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: Text(isAutoPrompt ? '稍后提醒' : '关闭'),
+            ),
+            if (info.releasePageUrl.isNotEmpty)
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.of(dialogCtx).pop();
+                  unawaited(openUrl(info.releasePageUrl));
+                },
+                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                label: const Text('前往下载'),
+              ),
+          ],
+        );
+      },
+    );
   }
 
   static AssetPlatform _detectPlatform(String name) {

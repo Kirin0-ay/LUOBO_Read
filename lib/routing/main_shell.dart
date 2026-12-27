@@ -94,6 +94,7 @@ class _MainShellState extends State<MainShell>
 
   bool _didCheckDisclaimer = false;
   bool _didCheckRemoteNotice = false;
+  bool _didCheckAppUpdate = false;
   DateTime? _lastBackAttemptAt;
 
   @override
@@ -135,6 +136,7 @@ class _MainShellState extends State<MainShell>
     if (!mounted) return;
     _restoreLastBranch();
     _maybeCheckRemoteNotice();
+    _maybeCheckAppUpdate();
   }
 
   void _restoreLastBranch() {
@@ -183,6 +185,12 @@ class _MainShellState extends State<MainShell>
     if (!mounted || _didCheckRemoteNotice || !_user.remoteNoticeEnabled) return;
     _didCheckRemoteNotice = true;
     unawaited(RemoteNoticeService.syncSilently());
+  }
+
+  void _maybeCheckAppUpdate() {
+    if (!mounted || _didCheckAppUpdate) return;
+    _didCheckAppUpdate = true;
+    unawaited(AppUpdateService.checkOnStartup(context));
   }
 
   static const _navItemData = {

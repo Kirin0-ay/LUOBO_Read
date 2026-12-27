@@ -14,6 +14,7 @@ import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_logger.dart';
+import '../utils/app_update.dart';
 import '../utils/toast.dart';
 import '../widgets/setting_tile_group.dart';
 import '../widgets/settings_section.dart';
@@ -41,6 +42,7 @@ class _AboutPageState extends State<AboutPage> {
   void initState() {
     super.initState();
     _user.addListener(_onChanged);
+    AppUpdateService.markUpdateBadgeSeen();
   }
 
   @override
@@ -237,6 +239,8 @@ class _AboutPageState extends State<AboutPage> {
                               ),
                             ),
                             const SizedBox(height: AppSpacing.lg),
+                            _buildUpdateCard(cs, tt),
+                            const SizedBox(height: AppSpacing.lg),
                             _buildLegalCard(cs, l10n),
                           ],
                         );
@@ -250,6 +254,126 @@ class _AboutPageState extends State<AboutPage> {
           );
         },
       ),
+    );
+  }
+
+  Widget _buildUpdateCard(ColorScheme cs, TextTheme tt) {
+    return ValueListenableBuilder<AppUpdateState>(
+      valueListenable: AppUpdateService.state,
+      builder: (context, updateState, _) {
+        final isChecking = updateState.status == AppUpdateStatus.checking;
+        final isAvailable =
+            updateState.status == AppUpdateStatus.available &&
+            updateState.info != null;
+        final isLatest = updateState.status == AppUpdateStatus.latest;
+        final isFailed = updateState.status == AppUpdateStatus.failed;
+
+        String title;
+        String subtitle;
+        IconData icon;
+        Color iconColor;
+
+        if (isChecking) {
+          title = '正在检查更新…';
+          subtitle = '正在获取 GitHub 最新版本信息';
+          icon = Icons.sync_rounded;
+          iconColor = cs.primary;
+        } else if (isAvailable) {
+          final info = updateState.info!;
+          title = '发现新版本 v${info.latestVersion}';
+          subtitle = '当前版本 v${info.currentVersion}，点击查看更新内容与下载地址';
+          icon = Icons.system_update_rounded;
+          iconColor = cs.primary;
+        } else if (isLatest) {
+          title = '当前已是最新版本';
+          subtitle = '每次启动时将自动检测新版本';
+          icon = Icons.check_circle_outline_rounded;
+          iconColor = cs.primary;
+        } else if (isFailed) {
+          title = '检查更新失败';
+          subtitle = (updateState.errorDetail ?? '请检查网络连接或代理设置').trim();
+          icon = Icons.error_outline_rounded;
+          iconColor = cs.error;
+        } else {
+          title = '检查版本更新';
+          subtitle = '每次启动自动检测新版本，也可随时手动检查';
+          icon = Icons.system_update_alt_rounded;
+          iconColor = cs.primary;
+        }
+
+        return StudioGlassSurface(
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: isChecking
+                      ? Padding(
+                          padding: const EdgeInsets.all(10),
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: iconColor,
+                          ),
+                        )
+                      : Icon(icon, color: iconColor, size: 20),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: tt.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: tt.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                if (isAvailable)
+                  FilledButton.tonalIcon(
+                    onPressed: () => AppUpdateService.showUpdateDialog(
+                      context,
+                      updateState.info!,
+                    ),
+                    icon: const Icon(Icons.download_rounded, size: 17),
+                    label: const Text('查看更新'),
+                  )
+                else
+                  FilledButton.tonalIcon(
+                    onPressed: isChecking
+                        ? null
+                        : () => AppUpdateService.checkAndPrompt(
+                            context,
+                            showDialogOnAvailable: true,
+                          ),
+                    icon: const Icon(Icons.refresh_rounded, size: 17),
+                    label: Text(isFailed ? '重试' : '检查更新'),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
