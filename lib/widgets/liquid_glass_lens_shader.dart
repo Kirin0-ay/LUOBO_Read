@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -44,33 +45,63 @@ class LiquidGlassLensPainter extends CustomPainter {
   final bool isDark;
   final Color accentColor;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final shader = program.fragmentShader();
+  void _configureShader(ui.FragmentShader shader, Size size, double pass) {
     // uSize (0, 1)
     shader.setFloat(0, size.width);
     shader.setFloat(1, size.height);
-    // uTrackSize (2, 3)
-    shader.setFloat(2, trackSize.width);
-    shader.setFloat(3, trackSize.height);
-    // uLensRect (4, 5, 6, 7)
-    shader.setFloat(4, lensRect.left);
-    shader.setFloat(5, lensRect.top);
-    shader.setFloat(6, lensRect.width);
-    shader.setFloat(7, lensRect.height);
-    // uLift (8), uVelocity (9), uIsDark (10)
-    shader.setFloat(8, lift.clamp(0.0, 1.0));
-    shader.setFloat(9, velocity.clamp(-1.0, 1.0));
-    shader.setFloat(10, isDark ? 1.0 : 0.0);
-    // uAccent (11, 12, 13)
-    shader.setFloat(11, accentColor.r);
-    shader.setFloat(12, accentColor.g);
-    shader.setFloat(13, accentColor.b);
-    // uTextTex (sampler 0)
-    shader.setImageSampler(0, textImage);
+    // uLift (2), uVelocity (3), uIsDark (4), uPass (5)
+    shader.setFloat(2, lift.clamp(0.0, 1.0));
+    shader.setFloat(3, velocity.clamp(-1.0, 1.0));
+    shader.setFloat(4, isDark ? 1.0 : 0.0);
+    // uPass (5): 0.0 glass body, 1.0 specular rim + top sheen
+    shader.setFloat(5, pass);
+  }
 
-    final paint = Paint()..shader = shader;
-    canvas.drawRect(Offset.zero & size, paint);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final clampedLift = lift.clamp(0.0, 1.0);
+    final clampedVel = velocity.clamp(-1.0, 1.0);
+    final rect = Offset.zero & size;
+
+    // Pass 0: 液态玻璃主体（静止态柔光胶囊 / 抬升态清透菲涅耳气泡）
+    final bodyShader = program.fragmentShader();
+    _configureShader(bodyShader, size, 0.0);
+    canvas.drawRect(rect, Paint()..shader = bodyShader);
+
+    // Pass 1: 强调色图标与文字改由 Flutter 原生 Canvas.drawImageRect 绘制，
+    // 彻底规避 Android Impeller GLES 下 FragmentShader.setImageSampler 采样离屏纹理 Y 轴镜像翻转问题。
+    final radius = math.min(size.width, size.height) * 0.5;
+    final rrect = RRect.fromRectAndRadius(rect, Radius.circular(radius));
+    final mag = 1.0 + 0.055 * clampedLift;
+    final velShiftX = clampedVel * 1.4 * clampedLift;
+
+    canvas.save();
+    canvas.clipRRect(rrect);
+    canvas.translate(size.width * 0.5, size.height * 0.5);
+    canvas.scale(mag, mag);
+    canvas.translate(
+      -size.width * 0.5 - lensRect.left + velShiftX,
+      -size.height * 0.5 - lensRect.top,
+    );
+    canvas.drawImageRect(
+      textImage,
+      Rect.fromLTWH(
+        0,
+        0,
+        textImage.width.toDouble(),
+        textImage.height.toDouble(),
+      ),
+      Offset.zero & trackSize,
+      Paint()..filterQuality = FilterQuality.high,
+    );
+    canvas.restore();
+
+    // Pass 2: 抬升时的双角焦散高光边与顶部柔光
+    if (clampedLift > 0.001) {
+      final specShader = program.fragmentShader();
+      _configureShader(specShader, size, 1.0);
+      canvas.drawRect(rect, Paint()..shader = specShader);
+    }
   }
 
   @override
