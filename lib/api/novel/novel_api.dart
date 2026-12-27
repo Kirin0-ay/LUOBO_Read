@@ -303,6 +303,7 @@ class NovelApi {
   Future<NovelPage<NovelBook>> getBooks({
     String theme = '',
     String author = '',
+    String top = '',
     String ordering = '-popular',
     int limit = 18,
     int offset = 0,
@@ -312,11 +313,70 @@ class NovelApi {
       await _get('/api/v3/books', {
         if (theme.trim().isNotEmpty) 'theme': theme.trim(),
         if (author.trim().isNotEmpty) 'author': author.trim(),
+        if (top.trim().isNotEmpty) 'top': top.trim(),
         'ordering': ordering,
         'limit': limit,
         'offset': offset,
       }),
       NovelBook.fromJson,
+    );
+  });
+
+  /// 按最近更新时间分页获取已完结轻小说（`status == 1`）。
+  /// 拷贝 `/api/v3/books` 接口当前会忽略 `top=finish` 参数，因此按大页拉取并在
+  /// 客户端过滤已完结条目，同时保留 `top=finish` 以兼容上游后续开启服务端筛选。
+  Future<NovelPage<NovelBook>> getFinishedBooks({
+    String theme = '',
+    String author = '',
+    String ordering = '-datetime_updated',
+    int limit = 18,
+    int offset = 0,
+  }) => withIdentity(() async {
+    _validatePage(limit, offset);
+    const maxBatches = 6;
+    final batchLimit = limit < 50 ? 50 : limit;
+    final finished = <NovelBook>[];
+    final seen = <String>{};
+    var scanOffset = offset;
+    var serverTotal = 0;
+    var reachedEnd = false;
+
+    for (
+      var batch = 0;
+      batch < maxBatches && finished.length < limit;
+      batch++
+    ) {
+      final rawPage = await getBooks(
+        theme: theme,
+        author: author,
+        top: 'finish',
+        ordering: ordering,
+        limit: batchLimit,
+        offset: scanOffset,
+      );
+      serverTotal = rawPage.total;
+      for (final book in rawPage.list) {
+        if (book.status == 1 && seen.add(book.pathWord)) {
+          finished.add(book);
+        }
+      }
+      final nextOffset = rawPage.offset + rawPage.list.length;
+      if (rawPage.list.isEmpty ||
+          !rawPage.hasMore ||
+          nextOffset <= scanOffset) {
+        scanOffset = nextOffset > scanOffset ? nextOffset : scanOffset;
+        reachedEnd = true;
+        break;
+      }
+      scanOffset = nextOffset;
+    }
+
+    final effectiveTotal = reachedEnd ? scanOffset : serverTotal;
+    return NovelPage<NovelBook>(
+      list: finished,
+      total: effectiveTotal,
+      limit: limit,
+      offset: finished.isEmpty ? scanOffset : scanOffset - finished.length,
     );
   });
 

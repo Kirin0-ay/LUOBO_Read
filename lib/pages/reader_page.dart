@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'dart:ui' show ImageFilter;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart'
-    show ValueListenable, listEquals, setEquals;
+    show ValueListenable, listEquals, mapEquals, setEquals;
 import 'package:flutter/gestures.dart'
     show
         GestureBinding,
@@ -32,6 +34,7 @@ import '../models/reader_tap_layout.dart';
 import '../models/user_manager.dart';
 import '../repositories/comic_detail_repository.dart';
 import '../routing/app_router.dart';
+import '../sources/jm/jm_image_descrambler.dart';
 import '../sources/source_registry.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
@@ -45,6 +48,7 @@ import '../utils/bookmark_store.dart';
 import '../utils/chapter_summary_cache.dart';
 import '../utils/comic_archive_source.dart';
 import '../utils/comic_favorite_store.dart';
+import '../utils/double_page_auto_align.dart';
 import '../utils/double_page_layout.dart';
 import '../utils/download_manager.dart';
 import '../utils/endpoint_auto_switcher.dart';
@@ -53,11 +57,13 @@ import '../utils/high_quality_resize.dart';
 import '../utils/image_load_stats.dart';
 import '../utils/local_image_upscale.dart';
 import '../utils/manga_page_crop.dart';
+import '../utils/manga_watermark_removal.dart';
 import '../utils/network_error.dart';
 import '../utils/reader_system_ui.dart';
 import '../utils/reading_history.dart';
 import '../utils/reading_stats.dart';
 import '../utils/remote_library_client.dart';
+import '../utils/remote_library_endpoints.dart';
 import '../utils/toast.dart';
 import '../utils/upscale_service.dart';
 import '../utils/wide_spread_split.dart';
@@ -65,12 +71,15 @@ import '../widgets/app_sheet.dart';
 import '../widgets/collapsible_content.dart';
 import '../widgets/collapsible_switch_tile.dart';
 import '../widgets/image_reveal_hold.dart';
+import '../widgets/liquid_glass_kit.dart';
+import '../widgets/liquid_ui_controls.dart';
 import '../widgets/pinch_zoomable.dart';
 import '../widgets/reader_settings_fold.dart';
 import '../widgets/reader_status_overlay.dart';
 import '../widgets/reader_status_settings.dart';
 import '../widgets/reader_tap_region_editor.dart';
 import '../widgets/settings_section.dart';
+import '../widgets/studio_motion.dart';
 import 'chapter_comment_display.dart';
 import 'chapter_comments_sheet.dart';
 import 'reader/chain_scroll_layout.dart';
@@ -80,6 +89,7 @@ import 'reader/reader_long_press_zoom.dart';
 
 part 'reader/reader_auto_scroll.dart';
 part 'reader/reader_bottom_bar.dart';
+part 'reader/reader_catalog_dialog.dart';
 part 'reader/reader_chain.dart';
 part 'reader/reader_chapter_data.dart';
 part 'reader/reader_chapter_widgets.dart';
@@ -88,6 +98,7 @@ part 'reader/reader_desktop_input.dart';
 part 'reader/reader_desktop_page_viewport.dart';
 part 'reader/reader_double_page.dart';
 part 'reader/reader_image_cache.dart';
+part 'reader/reader_image_builder.dart';
 part 'reader/reader_image_pipeline.dart';
 part 'reader/reader_local_prefetch.dart';
 part 'reader/reader_page_mode.dart';
@@ -302,14 +313,20 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   // 非连续阅读（滚动模式）下已开始预取下一话开头图片的章节 uuid，避免重复请求。
   final Set<String> _prefetchedNextChapterUuids = {};
 
-  // 本地漫画实时超分后台顺序预取队列（不涉及在线阅读逻辑）。
+  // 本地漫画/电脑书库后台预取队列（不涉及在线阅读逻辑）。
   final List<String> _localPrefetchPending = [];
   final Set<String> _localPrefetchDone = {};
-  String? _localPrefetchActive;
-  bool _localPrefetchRunning = false;
+  final Set<String> _localPrefetchActive = {};
+  int _localPrefetchWorkers = 0;
+  final List<String> _remoteBytesPrefetchPending = [];
+  final Set<String> _remoteBytesPrefetchDone = {};
+  final Set<String> _remoteBytesPrefetchActive = {};
+  int _remoteBytesPrefetchWorkers = 0;
   bool? _localPrefetchUpscaleMode;
   int _localPrefetchToken = 0;
   Timer? _localPrefetchStartTimer;
+  Timer? _remotePcPrefetchDebounceTimer;
+  Timer? _onlinePrefetchDebounceTimer;
   int? _restoreImageCacheMaxBytes;
 
   /// 阅读时 10 页预取需要同时常驻约 10 张显示尺寸的解码图（高分辨率手机
@@ -344,9 +361,15 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   bool? _lastAppliedDoublePageMode;
   bool _lastAppliedAutoCropMargins = false;
 
-  /// 上一次实际生效的「首图单独成页」设置。用于识别用户切换该开关时
-  /// 清除续读锚点，避免旧锚点锁定奇偶导致开关失效。
-  bool? _lastAppliedDoublePageCoverAlone;
+  /// 上一次实际生效的「首图单独成页」策略与阅读方向。用于识别用户切换
+  /// 策略或阅读方向时清除续读锚点与旧自动判定缓存。
+  DoublePageCoverMode? _lastAppliedDoublePageCoverMode;
+  bool? _lastAppliedDoublePageRtl;
+
+  /// 双页自动奇偶对齐：单页边缘采样缓存与按章节锁定的判定结果。
+  final Map<String, DoublePageEdgeSample> _doublePageEdgeSamples = {};
+  final Set<String> _doublePageSamplePending = {};
+  final Map<String, Map<int, bool>> _chapterAutoSegmentFirstAlone = {};
 
   /// 翻页拖动/动画进行中收到的重排请求，挂起到静止后再执行。
   bool _spreadReanchorPending = false;
@@ -475,7 +498,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     // 此前只靠设置面板手动回调刷新——从其他入口改设置时阅读页不会更新。
     _user.addListener(_onUserSettingsChanged);
     _lastAppliedDoublePageMode = _isDoublePageMode;
-    _lastAppliedDoublePageCoverAlone = _user.readerDoublePageCoverAlone;
+    _lastAppliedDoublePageCoverMode = _user.readerDoublePageCoverMode;
+    _lastAppliedDoublePageRtl = _user.readerScrollDirection == 1;
     _lastAppliedAutoCropMargins = _user.readerAutoCropMargins;
     _loadChapter();
     _systemUi.enter();
@@ -486,6 +510,8 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _onlinePrefetchDebounceTimer?.cancel();
+    _onlinePrefetchDebounceTimer = null;
     _cancelLocalPrefetchSession();
     WidgetsBinding.instance.removeObserver(this);
     _user.reader.removeListener(_onScreenOnSettingsChanged);
@@ -597,10 +623,16 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   void _onSettingsChanged() {
     var page = _currentPage;
     _lastAppliedDoublePageMode = _isDoublePageMode;
-    final coverAlone = _user.readerDoublePageCoverAlone;
-    if (_lastAppliedDoublePageCoverAlone != coverAlone) {
-      _lastAppliedDoublePageCoverAlone = coverAlone;
+    final coverMode = _user.readerDoublePageCoverMode;
+    final rtl = _user.readerScrollDirection == 1;
+    if (_lastAppliedDoublePageCoverMode != coverMode) {
+      _lastAppliedDoublePageCoverMode = coverMode;
       _clearDoublePageAnchor();
+    }
+    if (_lastAppliedDoublePageRtl != rtl) {
+      _lastAppliedDoublePageRtl = rtl;
+      _chapterAutoSegmentFirstAlone.clear();
+      _recheckLoadedChaptersAutoAlign();
     }
     _updateVolumeIntercept();
     if (_isPageMode && _autoScrollEnabled) {
@@ -655,30 +687,142 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
     }
   }
 
+  void _showCatalogDialog() {
+    if (!mounted) return;
+    _pauseAutoScrollForOverlay();
+    final reducedMotion = prefersReducedMotion(context);
+    showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: AppLocalizations.of(context)!.chapterCommentsCatalog,
+      barrierColor: Colors.black.withValues(alpha: 0.42),
+      transitionDuration: reducedMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      pageBuilder: (dialogContext, _, _) => _ReaderCatalogDialog(
+        pathWord: widget.pathWord,
+        comicName: widget.comicName ?? _cachedComicName,
+        currentChapterUuid: _currentUuid,
+        initialGroup: widget.group ?? _cachedSelectedGroup,
+        onOpenDetail: _exitToCatalog,
+      ),
+      transitionBuilder: (context, animation, _, child) {
+        if (reducedMotion) return child;
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.96, end: 1.0).animate(curved),
+            child: child,
+          ),
+        );
+      },
+    ).then((selectedUuid) {
+      if (!mounted) return;
+      _resumeAutoScrollAfterOverlay();
+      if (selectedUuid != null &&
+          selectedUuid.isNotEmpty &&
+          selectedUuid != _currentUuid) {
+        _goChapter(selectedUuid);
+        return;
+      }
+      if (AppPlatform.supportsDesktopReaderInput &&
+          _isPageMode &&
+          _desktopInputReady) {
+        _desktopReaderFocus.requestFocus();
+      }
+    });
+  }
+
   void _showSettingsPanel() {
     // 打开设置面板期间暂停自动滚动，避免调整设置时画面继续滚动
     _pauseAutoScrollForOverlay();
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: Colors.transparent,
-      barrierColor: Colors.transparent,
-      isScrollControlled: true,
-      sheetAnimationStyle: prefersReducedMotion(context)
-          ? AnimationStyle.noAnimation
-          : null,
-      constraints: BoxConstraints(
-        maxWidth: AppSheet.maxWidth,
-        maxHeight: MediaQuery.sizeOf(context).height * 0.7,
-      ),
-      builder: (_) => _ReaderSettingsPanel(
-        onChanged: _onSettingsChanged,
-        onAutoScrollVisibilityChanged: _onUserSettingsChanged,
-        desktopSizeRevision: _desktopSizeRevision,
-        desktopImageSize: _desktopImageSize,
-        onDesktopSizePreview: _previewDesktopSize,
-        onDesktopSizeSave: _saveDesktopSize,
-      ),
-    ).whenComplete(() {
+    final useDesktopPanel =
+        AppPlatform.supportsDesktopReaderInput &&
+        MediaQuery.sizeOf(context).width >= 680;
+    final reducedMotion = prefersReducedMotion(context);
+
+    final Future<void> dialogFuture;
+    if (useDesktopPanel) {
+      dialogFuture = showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: AppLocalizations.of(context)!.readerSettingsTitle,
+        barrierColor: Colors.black.withValues(alpha: 0.24),
+        transitionDuration: reducedMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        pageBuilder: (_, _, _) => Align(
+          alignment: Alignment.centerRight,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 48, 16, 16),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: _ReaderSettingsPanel(
+                isDesktopPanel: true,
+                onChanged: _onSettingsChanged,
+                onAutoScrollVisibilityChanged: _onUserSettingsChanged,
+                desktopSizeRevision: _desktopSizeRevision,
+                desktopImageSize: _desktopImageSize,
+                onDesktopSizePreview: _previewDesktopSize,
+                onDesktopSizeSave: _saveDesktopSize,
+              ),
+            ),
+          ),
+        ),
+        transitionBuilder: (context, animation, _, child) {
+          if (reducedMotion) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.14, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      );
+    } else {
+      dialogFuture = showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        barrierColor: Colors.transparent,
+        isScrollControlled: true,
+        sheetAnimationStyle: reducedMotion
+            ? AnimationStyle.noAnimation
+            : const AnimationStyle(
+                duration: Duration(milliseconds: 240),
+                reverseDuration: Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                reverseCurve: Curves.easeInCubic,
+              ),
+        constraints: BoxConstraints(
+          maxWidth: AppSheet.maxWidth,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+        ),
+        builder: (_) => _ReaderSettingsPanel(
+          onChanged: _onSettingsChanged,
+          onAutoScrollVisibilityChanged: _onUserSettingsChanged,
+          desktopSizeRevision: _desktopSizeRevision,
+          desktopImageSize: _desktopImageSize,
+          onDesktopSizePreview: _previewDesktopSize,
+          onDesktopSizeSave: _saveDesktopSize,
+        ),
+      );
+    }
+
+    dialogFuture.whenComplete(() {
       if (!mounted) return;
       _flushDesktopSizeEdits();
       _resumeAutoScrollAfterOverlay();
@@ -698,58 +842,54 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final chrome = ReaderChrome.of(context);
 
-    final content = AnnotatedRegion<SystemUiOverlayStyle>(
-      value: _showToolbar
-          ? ReaderChrome.systemUiToolbar
-          : ReaderChrome.systemUiImmersive,
-      child: Scaffold(
-        backgroundColor: ReaderChrome.surface,
-        body: Stack(
-          key: _readingViewportKey,
-          children: [
-            if (_loading)
-              const Center(child: ExpressiveLoadingIndicator())
-            else if (_detail != null)
-              _buildDesktopReadingSurface(
-                _isPageMode ? _buildPageMode() : _buildScrollMode(),
-              )
-            else
-              Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.cloud_off,
-                        size: 64,
-                        color: ReaderChrome.onSurfaceMuted,
+    final scaffold = Scaffold(
+      backgroundColor: chrome.isDark ? Colors.transparent : chrome.surface,
+      body: Stack(
+        key: _readingViewportKey,
+        children: [
+          if (_loading)
+            const Center(child: ExpressiveLoadingIndicator())
+          else if (_detail != null)
+            _buildDesktopReadingSurface(
+              _isPageMode ? _buildPageMode() : _buildScrollMode(),
+            )
+          else
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.cloud_off,
+                      size: 64,
+                      color: chrome.onSurfaceMuted,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text(
+                      _loadError ?? AppLocalizations.of(context)!.loadingFailed,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: chrome.onSurface,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
                       ),
-                      const SizedBox(height: AppSpacing.lg),
-                      Text(
-                        _loadError ??
-                            AppLocalizations.of(context)!.loadingFailed,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: ReaderChrome.onSurface,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        foregroundColor: chrome.onSurface,
+                        backgroundColor: chrome.actionPrimaryFill,
                       ),
-                      const SizedBox(height: AppSpacing.lg),
-                      FilledButton.tonal(
-                        style: FilledButton.styleFrom(
-                          foregroundColor: ReaderChrome.onSurface,
-                          backgroundColor: ReaderChrome.actionPrimaryFill,
-                        ),
-                        onPressed: () => _loadChapter(),
-                        child: Text(AppLocalizations.of(context)!.retryButton),
-                      ),
-                    ],
-                  ),
+                      onPressed: () => _loadChapter(),
+                      child: Text(AppLocalizations.of(context)!.retryButton),
+                    ),
+                  ],
                 ),
               ),
+            ),
             // 状态显示（时间/电量/网络/页码/帧率）：默认关闭，开启后按设置停在六位之一
             if (_user.reader.statusOverlay)
               Positioned(
@@ -856,7 +996,7 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
                 onPrevChapter: _detail!.prev != null
                     ? () => _goChapter(_detail!.prev)
                     : null,
-                onCatalog: _exitToCatalog,
+                onCatalog: _showCatalogDialog,
                 onToggleAutoScroll: () => _setAutoScroll(!_autoScrollEnabled),
                 onComments: _showChapterComments,
                 onSettings: _showSettingsPanel,
@@ -877,7 +1017,12 @@ class _ReaderPageState extends State<ReaderPage> with WidgetsBindingObserver {
               ),
           ],
         ),
-      ),
+    );
+    final content = AnnotatedRegion<SystemUiOverlayStyle>(
+      value: _showToolbar ? chrome.systemUiToolbar : chrome.systemUiImmersive,
+      child: chrome.isDark
+          ? StudioAmbientBackdrop(intensity: 0.9, child: scaffold)
+          : scaffold,
     );
     return PopScope(
       canPop: !_editingTapRegions,

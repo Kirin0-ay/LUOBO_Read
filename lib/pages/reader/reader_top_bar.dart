@@ -53,6 +53,7 @@ class _ReaderTopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final chrome = ReaderChrome.of(context);
     return Positioned(
       top: 0,
       left: 0,
@@ -68,16 +69,16 @@ class _ReaderTopBar extends StatelessWidget {
           offset: Offset(0, showToolbar ? 0 : -slideOffset),
           child: ClipRect(
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
               child: ColoredBox(
-                color: ReaderChrome.surface.withValues(alpha: 0.88),
+                color: chrome.barSurface,
                 child: DecoratedBox(
                   position: DecorationPosition.foreground,
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
-                        color: ReaderChrome.onSurface.withValues(alpha: 0.08),
-                        width: 0.5,
+                        color: chrome.border,
+                        width: 0.75,
                       ),
                     ),
                   ),
@@ -91,10 +92,10 @@ class _ReaderTopBar extends StatelessWidget {
                       child: Row(
                         children: [
                           IconButton(
-                            icon: const _ReaderSvgIcon(
+                            icon: _ReaderSvgIcon(
                               AppIcons.back,
                               Icons.arrow_back,
-                              color: ReaderChrome.onSurface,
+                              color: chrome.onSurface,
                             ),
                             tooltip: MaterialLocalizations.of(
                               context,
@@ -104,8 +105,8 @@ class _ReaderTopBar extends StatelessWidget {
                           Expanded(
                             child: Text(
                               chapterName,
-                              style: const TextStyle(
-                                color: ReaderChrome.onSurface,
+                              style: TextStyle(
+                                color: chrome.onSurface,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -114,10 +115,10 @@ class _ReaderTopBar extends StatelessWidget {
                           ),
                           if (onEditTapRegions != null)
                             IconButton(
-                              icon: const _ReaderSvgIcon(
+                              icon: _ReaderSvgIcon(
                                 AppIcons.tapZone,
                                 Icons.touch_app_outlined,
-                                color: ReaderChrome.onSurface,
+                                color: chrome.onSurface,
                               ),
                               tooltip: AppLocalizations.of(
                                 context,
@@ -127,18 +128,18 @@ class _ReaderTopBar extends StatelessWidget {
                           if (onRefresh != null)
                             IconButton(
                               icon: isRefreshing
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       width: 18,
                                       height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        color: ReaderChrome.onSurface,
+                                        color: chrome.onSurface,
                                       ),
                                     )
-                                  : const _ReaderSvgIcon(
+                                  : _ReaderSvgIcon(
                                       AppIcons.refresh,
                                       Icons.refresh,
-                                      color: ReaderChrome.onSurface,
+                                      color: chrome.onSurface,
                                     ),
                               tooltip: AppLocalizations.of(
                                 context,
@@ -156,7 +157,7 @@ class _ReaderTopBar extends StatelessWidget {
                                     : Icons.bookmark_border,
                                 color: isBookmarked
                                     ? cs.primary
-                                    : ReaderChrome.onSurface,
+                                    : chrome.onSurface,
                               ),
                               tooltip: isBookmarked
                                   ? AppLocalizations.of(context)!.bookmarkRemove

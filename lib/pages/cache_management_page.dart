@@ -24,6 +24,8 @@ import '../utils/novel_illustration_cache.dart';
 import '../utils/reading_history.dart';
 import '../utils/settings_reload.dart';
 import '../utils/toast.dart';
+import '../widgets/setting_tile_group.dart';
+import '../widgets/settings_section.dart';
 
 part 'cache_management/cache_models.dart';
 part 'cache_management/entry_format.dart';
@@ -256,55 +258,56 @@ class _CacheManagementPageState extends State<CacheManagementPage> {
         .toDouble();
     final fontSection = _fontSection;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _selectionMode
-              ? l10n.cacheSelectedCards(_selectedSectionIds.length)
-              : l10n.cacheManagementTitle,
+    return SettingsPageScaffold(
+      titleText: _selectionMode
+          ? l10n.cacheSelectedCards(_selectedSectionIds.length)
+          : l10n.cacheManagementTitle,
+      actions: [
+        if (_selectionMode)
+          IconButton(
+            tooltip: l10n.cacheDeleteSelectedCardsTooltip,
+            onPressed: _selectedSectionIds.isEmpty
+                ? null
+                : _deleteSelectedSections,
+            icon: const Icon(Icons.delete_sweep_rounded),
+          ),
+        IconButton(
+          tooltip: _selectionMode
+              ? l10n.cacheExitMultiSelectTooltip
+              : l10n.cacheMultiSelectTooltip,
+          onPressed: _loading ? null : _toggleSelectionMode,
+          icon: Icon(
+            _selectionMode
+                ? Icons.check_box_rounded
+                : Icons.check_box_outline_blank_rounded,
+          ),
         ),
-        actions: [
-          if (_selectionMode)
-            IconButton(
-              tooltip: l10n.cacheDeleteSelectedCardsTooltip,
-              onPressed: _selectedSectionIds.isEmpty
-                  ? null
-                  : _deleteSelectedSections,
-              icon: const Icon(Icons.delete_sweep_rounded),
-            ),
-          IconButton(
-            tooltip: _selectionMode
-                ? l10n.cacheExitMultiSelectTooltip
-                : l10n.cacheMultiSelectTooltip,
-            onPressed: _loading ? null : _toggleSelectionMode,
-            icon: Icon(
-              _selectionMode
-                  ? Icons.check_box_rounded
-                  : Icons.check_box_outline_blank_rounded,
-            ),
-          ),
-          IconButton(
-            tooltip: l10n.refreshButton,
-            onPressed: _loading ? null : _loadEntries,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+        IconButton(
+          tooltip: l10n.refreshButton,
+          onPressed: _loading ? null : _loadEntries,
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
       body: _loading
           ? const Center(child: ExpressiveLoadingIndicator())
           : _error != null
           ? _ErrorView(error: _error!, onRetry: _loadEntries)
           : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
               children: [
-                Card(
-                  color: cs.surfaceBright,
-                  child: ListTile(
-                    leading: const Icon(Icons.info_outline_rounded),
-                    title: Text(
-                      l10n.cacheSummary(localTotal, _formatBytes(totalBytes)),
+                SettingTileGroup(
+                  unified: true,
+                  children: [
+                    ListTile(
+                      leading: SettingIconBadge(
+                        icon: Icons.info_outline_rounded,
+                        color: cs.primary,
+                      ),
+                      title: Text(
+                        l10n.cacheSummary(localTotal, _formatBytes(totalBytes)),
+                      ),
                     ),
-                  ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (_imageCacheSections.isNotEmpty) ...[

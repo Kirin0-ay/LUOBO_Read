@@ -16,6 +16,7 @@ import '../widgets/error_retry_view.dart';
 import '../widgets/select_tile.dart';
 import '../widgets/settings_section.dart';
 
+import '../widgets/liquid_ui_controls.dart';
 class AppLogPage extends StatefulWidget {
   const AppLogPage({super.key, this.logger});
 
@@ -366,7 +367,7 @@ class _LogSettingsPanelState extends State<_LogSettingsPanel> {
             key: const ValueKey('log-recording-settings-card'),
             child: Column(
               children: [
-                SwitchListTile(
+                LiquidGlassSwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   secondary: const Icon(Icons.fact_check_outlined),
                   title: Text(l10n.appLogRecordLogs),

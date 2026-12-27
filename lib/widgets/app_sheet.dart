@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_radius.dart';
 import '../utils/adaptive_motion.dart';
+import 'liquid_glass_kit.dart';
 
 /// Unified bottom-sheet chrome: shape, background color and drag handle in
 /// one place.
@@ -39,7 +40,7 @@ class AppSheet extends StatelessWidget {
   /// Sheet corner radius — matches `bottomSheetTheme` in main.dart so themed
   /// and hand-built sheets look identical.
   static const BorderRadius borderRadius = BorderRadius.vertical(
-    top: Radius.circular(20),
+    top: Radius.circular(34),
   );
 
   /// Material 3's width limit, also used when setting custom height bounds.
@@ -50,30 +51,38 @@ class AppSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final fixedHeight = heightFactor != null;
 
-    Widget frame = Material(
-      color: backgroundColor(cs),
+    Widget frame = LiquidGlassContainer(
       borderRadius: borderRadius,
-      clipBehavior: Clip.antiAlias,
-      child: SafeArea(
-        top: false,
-        child: Column(
-          mainAxisSize: fixedHeight ? MainAxisSize.max : MainAxisSize.min,
-          children: [
-            if (showHandle) const AppSheetHandle(),
-            if (fixedHeight)
-              Expanded(
-                child: Padding(padding: padding, child: child),
-              )
-            else
-              // Hug-content sheet: child provides its own scrolling
-              // (e.g. SingleChildScrollView) when it exceeds the screen.
-              Flexible(
-                child: Padding(padding: padding, child: child),
-              ),
-          ],
+      sigma: 18,
+      enableFeatheredScrim: true,
+      tintOpacity: 0.34,
+      edgeDarkening: 0.16,
+      tint: isDark
+          ? const Color(0x8A14161F)
+          : Colors.white.withValues(alpha: 0.76),
+      child: Material(
+        color: Colors.transparent,
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: fixedHeight ? MainAxisSize.max : MainAxisSize.min,
+            children: [
+              if (showHandle) const AppSheetHandle(),
+              if (fixedHeight)
+                Expanded(
+                  child: Padding(padding: padding, child: child),
+                )
+              else
+                // Hug-content sheet: child provides its own scrolling
+                // (e.g. SingleChildScrollView) when it exceeds the screen.
+                Flexible(
+                  child: Padding(padding: padding, child: child),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -148,7 +157,12 @@ Future<T?> showAppSheet<T>(
     isScrollControlled: true,
     sheetAnimationStyle: prefersReducedMotion(context)
         ? AnimationStyle.noAnimation
-        : null,
+        : const AnimationStyle(
+            duration: Duration(milliseconds: 240),
+            reverseDuration: Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          ),
     constraints: BoxConstraints(
       maxWidth: maxWidth,
       maxHeight: maxHeightFactor == null

@@ -17,6 +17,7 @@ import 'backup_labels.dart';
 import 'backup_schedule_controls.dart';
 import 'webdav_retention_dialog.dart';
 
+import '../../widgets/liquid_ui_controls.dart';
 class WebDavPanel extends StatefulWidget {
   final WebDavConfig? config;
   final List<WebDavBackupEntry> entries;
@@ -380,7 +381,7 @@ class _WebDavPanelState extends State<WebDavPanel> {
         const SizedBox(height: AppSpacing.sm),
         SettingTileGroup(
           children: [
-            SwitchListTile(
+            LiquidGlassSwitchListTile(
               secondary: const Icon(Icons.cloud_outlined),
               title: Text(l10n.backupWebDav),
               value: widget.enabled,
@@ -457,7 +458,7 @@ class _WebDavPanelState extends State<WebDavPanel> {
         children: [
           SettingTileGroup(
             children: [
-              SwitchListTile(
+              LiquidGlassSwitchListTile(
                 secondary: const Icon(Icons.cloud_outlined),
                 title: Text(l10n.backupWebDav),
                 value: widget.enabled,

@@ -8,7 +8,9 @@ import '../../models/chapter.dart';
 import '../../models/chapter_comment.dart';
 import '../../models/comic.dart';
 import '../../models/comic_comment.dart';
+import '../../sources/builtin/jm_manga_source.dart';
 import '../../sources/dio_scheduler_interceptor.dart';
+import '../../sources/jm/jm_api_client.dart';
 import '../../sources/request_scheduler.dart';
 import '../../utils/app_dio.dart';
 import '../../utils/chapter_comment_paging.dart';
@@ -20,9 +22,11 @@ import '../api_transport.dart';
 class MangaApi {
   final ApiTransport _t;
   final RequestScheduler? _copyScheduler;
+  final JmApiClient _jm;
 
-  MangaApi(this._t, {RequestScheduler? copyScheduler})
-    : _copyScheduler = copyScheduler;
+  MangaApi(this._t, {RequestScheduler? copyScheduler, JmApiClient? jmClient})
+    : _copyScheduler = copyScheduler,
+      _jm = jmClient ?? JmApiClient();
 
   /// 从 JSON 中安全取出对象列表，跳过结构不符的条目。
   ///
@@ -491,6 +495,10 @@ class MangaApi {
 
   // 5. Comic detail
   Future<Comic> getComicDetail(String pathWord) async {
+    if (JmMangaSource.isJmPathWord(pathWord)) {
+      final detail = await _jm.getAlbumDetail(pathWord);
+      return detail.comic;
+    }
     final data = await _t.get(
       '/api/v3/comic2/$pathWord',
       params: {'platform': 3},
@@ -500,6 +508,9 @@ class MangaApi {
 
   // 6. User status query
   Future<Map<String, dynamic>> getComicQuery(String pathWord) async {
+    if (JmMangaSource.isJmPathWord(pathWord)) {
+      return const <String, dynamic>{};
+    }
     return _t.get('/api/v3/comic2/$pathWord/query');
   }
 
@@ -510,6 +521,9 @@ class MangaApi {
     int limit = 100,
     int offset = 0,
   }) async {
+    if (JmMangaSource.isJmPathWord(pathWord)) {
+      return _jm.getChapterList(pathWord, limit: limit, offset: offset);
+    }
     final data = await _t.get(
       '/api/v3/comic/$pathWord/group/$group/chapters',
       params: {'limit': limit, 'offset': offset},
@@ -545,6 +559,9 @@ class MangaApi {
     String chapterUuid, {
     bool forceRefresh = false,
   }) async {
+    if (JmMangaSource.isJmPathWord(pathWord)) {
+      return _jm.getChapterDetail(pathWord, chapterUuid);
+    }
     final cacheKey = _chapterDetailCacheKey(pathWord, chapterUuid);
     if (!forceRefresh) {
       final cached = await _t.cache.get(cacheKey);

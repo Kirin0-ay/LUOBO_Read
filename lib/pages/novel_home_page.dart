@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/studio_motion.dart';
 import 'novel_search_tab.dart';
 
 /// 底部导航的「轻小说」分支。
@@ -12,11 +13,13 @@ class NovelHomePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Column(
-        children: [
-          SizedBox(height: MediaQuery.of(context).padding.top),
-          const Expanded(child: NovelSearchTab()),
-        ],
+      body: StudioAmbientBackdrop(
+        child: Column(
+          children: [
+            SizedBox(height: MediaQuery.of(context).padding.top),
+            const Expanded(child: NovelSearchTab()),
+          ],
+        ),
       ),
     );
   }

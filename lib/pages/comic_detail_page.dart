@@ -15,6 +15,7 @@ import '../models/comic.dart' hide Theme;
 import '../models/reader_settings.dart';
 import '../repositories/comic_detail_repository.dart';
 import '../routing/app_router.dart';
+import '../sources/builtin/jm_manga_source.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
@@ -35,12 +36,13 @@ import '../utils/time_format.dart';
 import '../utils/toast.dart';
 import '../widgets/app_hero.dart';
 import '../widgets/book_brief.dart';
-import '../widgets/chapter_list_action_style.dart';
 import '../widgets/comic_hero_tags.dart';
 import '../widgets/comic_info_chips.dart';
 import '../widgets/cover_image.dart';
 import '../widgets/download_settings_sheet.dart';
 import '../widgets/error_retry_view.dart';
+import '../widgets/liquid_ui_controls.dart';
+import '../widgets/studio_motion.dart';
 import 'comic_comments_sheet.dart';
 import 'comic_detail/reading_actions.dart';
 
@@ -629,60 +631,115 @@ class _ComicDetailPageState extends State<ComicDetailPage> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isWide = comicDetailUsesTwoPane(MediaQuery.sizeOf(context));
     _syncReadingActionsAfterLayout();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(_comic?.name ?? ''),
-        actions: [
-          if (_comic != null &&
-              _downloads.downloadedChapterIds(widget.pathWord).isNotEmpty)
-            IconButton(
-              key: const ValueKey('comic_downloads_action'),
-              icon: const AppSvgIcon(AppIcons.download, size: 22),
-              tooltip: AppLocalizations.of(context)!.downloadCenterTitle,
-              onPressed: () => context
-                  .pushNamed(AppRoutes.downloadCenter)
-                  .then((_) => _handleDownloadChanged()),
+    return StudioAmbientBackdrop(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_comic != null && _comic!.cover.isNotEmpty)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Opacity(
+                        opacity: isDark ? 0.24 : 0.16,
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(
+                            sigmaX: 54,
+                            sigmaY: 54,
+                          ),
+                          child: CoverImage(
+                            url: _comic!.cover,
+                            placeholder: const SizedBox.shrink(),
+                            errorWidget: const SizedBox.shrink(),
+                          ),
+                        ),
+                      ),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              (isDark ? const Color(0xFF0A0D15) : Colors.white)
+                                  .withValues(alpha: 0.28),
+                              (isDark
+                                      ? const Color(0xFF0A0D15)
+                                      : const Color(0xFFF2F4F9))
+                                  .withValues(alpha: 0.68),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-          IconButton(
-            key: const ValueKey('comic_detail_bookmark'),
-            icon: AppSvgIcon(
-              _bookmarkGrouped
-                  ? AppIcons.bookmarkFilled
-                  : AppIcons.bookmarkOutline,
-              size: 22,
-              color: _bookmarkGrouped ? cs.primary : null,
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              title: isWide ? null : Text(_comic?.name ?? ''),
+              actions: [
+                if (_comic != null &&
+                    _downloads.downloadedChapterIds(widget.pathWord).isNotEmpty)
+                  IconButton(
+                    key: const ValueKey('comic_downloads_action'),
+                    icon: const AppSvgIcon(AppIcons.download, size: 22),
+                    tooltip: AppLocalizations.of(context)!.downloadCenterTitle,
+                    onPressed: () => context
+                        .pushNamed(AppRoutes.downloadCenter)
+                        .then((_) => _handleDownloadChanged()),
+                  ),
+                IconButton(
+                  key: const ValueKey('comic_detail_bookmark'),
+                  icon: AppSvgIcon(
+                    _bookmarkGrouped
+                        ? AppIcons.bookmarkFilled
+                        : AppIcons.bookmarkOutline,
+                    size: 22,
+                    color: _bookmarkGrouped ? cs.primary : null,
+                  ),
+                  tooltip: _bookmarkGrouped
+                      ? AppLocalizations.of(context)!.bookmarkRemove
+                      : AppLocalizations.of(context)!.bookmarkAdd,
+                  onPressed: _toggleBookmarkGroup,
+                ),
+                Builder(
+                  builder: (buttonContext) => IconButton(
+                    icon: const Icon(Icons.share),
+                    tooltip: AppLocalizations.of(context)!.comicDetailShare,
+                    onPressed: () => _shareComic(buttonContext),
+                  ),
+                ),
+              ],
             ),
-            tooltip: _bookmarkGrouped
-                ? AppLocalizations.of(context)!.bookmarkRemove
-                : AppLocalizations.of(context)!.bookmarkAdd,
-            onPressed: _toggleBookmarkGroup,
-          ),
-          Builder(
-            builder: (buttonContext) => IconButton(
-              icon: const Icon(Icons.share),
-              tooltip: AppLocalizations.of(context)!.comicDetailShare,
-              onPressed: () => _shareComic(buttonContext),
-            ),
+            body: _loadingComic
+                ? const Center(child: ExpressiveLoadingIndicator())
+                : _comic == null
+                ? ErrorRetryView(
+                    icon: Icons.error_outline,
+                    message: _comicError,
+                    onRetry: _loadComic,
+                  )
+                : Stack(
+                    children: [
+                      _buildBody(cs, tt),
+                      if (_canShowLastBrowseAction || _showBackToTop)
+                        _buildReadingActions(),
+                    ],
+                  ),
           ),
         ],
       ),
-      body: _loadingComic
-          ? const Center(child: ExpressiveLoadingIndicator())
-          : _comic == null
-          ? ErrorRetryView(
-              icon: Icons.error_outline,
-              message: _comicError,
-              onRetry: _loadComic,
-            )
-          : Stack(
-              children: [
-                _buildBody(cs, tt),
-                if (_canShowLastBrowseAction || _showBackToTop)
-                  _buildReadingActions(),
-              ],
-            ),
     );
   }
 }

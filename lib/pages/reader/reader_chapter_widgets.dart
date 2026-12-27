@@ -1,11 +1,5 @@
 part of '../reader_page.dart';
 
-/// Shared button style for chapter divider action buttons.
-final _chapterActionButtonStyle = ReaderChrome.outlinedActionStyle;
-
-/// Shared primary button style for "next chapter" actions.
-final _chapterPrimaryButtonStyle = ReaderChrome.filledActionStyle;
-
 /// Action buttons shown in chapter dividers: catalog and comments.
 class _ChapterDividerActions extends StatelessWidget {
   final int commentCount;
@@ -21,6 +15,7 @@ class _ChapterDividerActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final chrome = ReaderChrome.of(context);
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 8,
@@ -30,7 +25,7 @@ class _ChapterDividerActions extends StatelessWidget {
           onPressed: onCatalog,
           icon: const Icon(Icons.list),
           label: Text(l10n.chapterCommentsCatalog),
-          style: _chapterActionButtonStyle,
+          style: chrome.outlinedActionStyle,
         ),
         OutlinedButton.icon(
           onPressed: onComments,
@@ -38,7 +33,7 @@ class _ChapterDividerActions extends StatelessWidget {
           label: Text(
             commentCount > 0 ? '$commentCount' : l10n.chapterCommentsComment,
           ),
-          style: _chapterActionButtonStyle,
+          style: chrome.outlinedActionStyle,
         ),
       ],
     );
@@ -68,6 +63,7 @@ class _ChapterDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final chrome = ReaderChrome.of(context);
     final actions = _ChapterDividerActions(
       commentCount: commentCount,
       onCatalog: onCatalog,
@@ -79,7 +75,7 @@ class _ChapterDivider extends StatelessWidget {
       // item 高度被列表紧约束为视口高，内容保持竖直居中。
       // 不能套 Align/Center：宽度有界时它们会撑满约束，退回整屏宽。
       return ColoredBox(
-        color: ReaderChrome.surface,
+        color: chrome.canvasFill,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: tailExtent),
           child: Column(
@@ -96,7 +92,7 @@ class _ChapterDivider extends StatelessWidget {
     }
 
     return ColoredBox(
-      color: ReaderChrome.surface,
+      color: chrome.canvasFill,
       child: SizedBox(
         height: _chapterBridgeStripHeight,
         child: Center(
@@ -123,13 +119,11 @@ class _FirstChapterHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final chrome = ReaderChrome.of(context);
     final message = Center(
       child: Text(
         l10n.readerAlreadyFirstChapter,
-        style: const TextStyle(
-          color: ReaderChrome.onSurfaceSubtle,
-          fontSize: 14,
-        ),
+        style: TextStyle(color: chrome.onSurfaceSubtle, fontSize: 14),
       ),
     );
 
@@ -161,16 +155,17 @@ class _PrevChapterHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final chrome = ReaderChrome.of(context);
     final message = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         if (isLoading) ...[
-          const SizedBox(
+          SizedBox(
             width: 14,
             height: 14,
             child: CircularProgressIndicator(
               strokeWidth: 2,
-              color: ReaderChrome.onSurfaceSubtle,
+              color: chrome.onSurfaceSubtle,
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -179,10 +174,7 @@ class _PrevChapterHead extends StatelessWidget {
           isLoading
               ? l10n.readerLoadingPrevChapter
               : l10n.readerScrollUpPrevChapter,
-          style: const TextStyle(
-            color: ReaderChrome.onSurfaceSubtle,
-            fontSize: 14,
-          ),
+          style: TextStyle(color: chrome.onSurfaceSubtle, fontSize: 14),
         ),
       ],
     );
@@ -192,7 +184,7 @@ class _PrevChapterHead extends StatelessWidget {
       // item 高度被列表紧约束为视口高，Column 撑满高度后竖直居中。
       // 不能套 Align/Center：宽度有界时它们会撑满约束，退回整屏宽。
       return ColoredBox(
-        color: ReaderChrome.surface,
+        color: chrome.canvasFill,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: tailExtent),
           child: Column(
@@ -209,7 +201,7 @@ class _PrevChapterHead extends StatelessWidget {
     }
 
     return ColoredBox(
-      color: ReaderChrome.surface,
+      color: chrome.canvasFill,
       child: SizedBox(
         height: _chapterBridgeStripHeight,
         child: Center(
@@ -242,6 +234,7 @@ class _ChapterEndActionsRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final chrome = ReaderChrome.of(context);
     return Wrap(
       alignment: WrapAlignment.center,
       spacing: 8,
@@ -251,7 +244,7 @@ class _ChapterEndActionsRow extends StatelessWidget {
           onPressed: onCatalog,
           icon: const Icon(Icons.list),
           label: Text(l10n.chapterCommentsCatalog),
-          style: _chapterActionButtonStyle,
+          style: chrome.outlinedActionStyle,
         ),
         OutlinedButton.icon(
           onPressed: onComments,
@@ -259,14 +252,14 @@ class _ChapterEndActionsRow extends StatelessWidget {
           label: Text(
             commentCount > 0 ? '$commentCount' : l10n.chapterCommentsComment,
           ),
-          style: _chapterActionButtonStyle,
+          style: chrome.outlinedActionStyle,
         ),
         if (hasNext)
           FilledButton.icon(
             onPressed: onNextChapter,
             icon: const Icon(Icons.skip_next),
             label: Text(l10n.chapterCommentsNext),
-            style: _chapterPrimaryButtonStyle,
+            style: chrome.filledActionStyle,
           ),
       ],
     );
@@ -292,8 +285,9 @@ class _PageModeEndActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final chrome = ReaderChrome.of(context);
     return ColoredBox(
-      color: ReaderChrome.surface,
+      color: chrome.canvasFill,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -315,8 +309,8 @@ class _PageModeEndActions extends StatelessWidget {
                     hasNext
                         ? l10n.readerContinuePageNextChapter
                         : l10n.readerAlreadyLastChapter,
-                    style: const TextStyle(
-                      color: ReaderChrome.onSurfaceSubtle,
+                    style: TextStyle(
+                      color: chrome.onSurfaceSubtle,
                       fontSize: 12,
                     ),
                   ),
@@ -353,6 +347,7 @@ class _NextChapterTail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final chrome = ReaderChrome.of(context);
     final content = Padding(
       // 竖向滚动末尾卡是紧接在末图下方的"页脚"，上边距取 32 与左右一致，
       // 文字紧贴黑底顶部；横向滚动末尾卡是整屏高的"末页"，保留 72 的上边距。
@@ -365,8 +360,8 @@ class _NextChapterTail extends StatelessWidget {
                 ? l10n.readerContinueScrollOrTapNextChapter
                 : l10n.readerAlreadyLastChapter,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: ReaderChrome.onSurfaceMuted,
+            style: TextStyle(
+              color: chrome.onSurfaceMuted,
               fontSize: 16,
               height: 1.6,
               letterSpacing: 1.2,
@@ -390,7 +385,7 @@ class _NextChapterTail extends StatelessWidget {
       // 不能套 Align/Center：宽度有界时它们会撑满约束，退回整屏宽；
       // content 自带上内边距，紧约束高度下 Column 默认顶对齐，无需再包一层。
       return ColoredBox(
-        color: ReaderChrome.surface,
+        color: chrome.canvasFill,
         child: ConstrainedBox(
           constraints: BoxConstraints(maxWidth: tailExtent),
           child: content,
@@ -399,7 +394,7 @@ class _NextChapterTail extends StatelessWidget {
     }
 
     return ColoredBox(
-      color: ReaderChrome.surface,
+      color: chrome.canvasFill,
       child: SizedBox(
         height: tailExtent,
         child: Align(alignment: Alignment.topCenter, child: content),

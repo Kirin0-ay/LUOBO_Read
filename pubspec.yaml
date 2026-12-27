@@ -1,7 +1,7 @@
 name: luobo_read
 description: "LUOBO Read - a comic reader based on Kira (MIT)."
 publish_to: "none"
-version: 1.0.0+1
+version: 2.0.0+2
 environment:
   sdk: ^3.11.0
 
@@ -87,6 +87,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/ic_launcher.png
-    - assets/ic_launcher_1.png
     - assets/github.svg
     - assets/icons/
+  shaders:
+    - shaders/liquid_glass_lens.frag

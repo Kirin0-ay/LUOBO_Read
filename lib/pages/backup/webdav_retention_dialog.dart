@@ -4,6 +4,7 @@ import '../../l10n/app_localizations.dart';
 import '../../theme/app_spacing.dart';
 import '../../utils/dialog_width.dart';
 
+import '../../widgets/liquid_ui_controls.dart';
 /// 只编辑保留策略，不在修改上限时清理远端文件。
 class WebDavRetentionDialog extends StatefulWidget {
   final int initialLimit;
@@ -35,7 +36,7 @@ class _WebDavRetentionDialogState extends State<WebDavRetentionDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(l10n.backupRetentionHint),
-            SwitchListTile(
+            LiquidGlassSwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(l10n.backupRetentionUnlimited),
               value: _unlimited,

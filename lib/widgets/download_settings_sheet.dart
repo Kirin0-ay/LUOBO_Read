@@ -15,6 +15,7 @@ import '../utils/toast.dart';
 import 'app_sheet.dart';
 import 'settings_section.dart';
 
+import 'liquid_ui_controls.dart';
 /// 弹出下载设置面板（并发数量、章节评论、保存位置等），
 /// 供漫画详情页、轻小说详情页与下载中心共用。
 ///
@@ -167,7 +168,7 @@ class _DownloadSettingsSheetState extends State<DownloadSettingsSheet> {
                         : null,
                   ),
                   const Divider(height: AppSpacing.xl),
-                  SwitchListTile(
+                  LiquidGlassSwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(l10n.downloadChapterComments),
                     value: _downloadComments,

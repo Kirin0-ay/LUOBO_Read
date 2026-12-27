@@ -30,138 +30,7 @@ Widget _coverWithFade({
   );
 }
 
-Widget _popularBadge() {
-  return Container(
-    width: 16,
-    height: 16,
-    decoration: BoxDecoration(
-      color: AppStatusColors.hotAccent.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(AppRadius.xs),
-    ),
-    child: const Icon(
-      Icons.local_fire_department,
-      size: 11,
-      color: AppStatusColors.hotAccent,
-    ),
-  );
-}
-
-class _MangaCard extends StatelessWidget {
-  final Comic comic;
-  final double width;
-  final String? heroTagBase;
-  final VoidCallback onTap;
-
-  const _MangaCard({
-    required this.comic,
-    required this.width,
-    this.heroTagBase,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: width,
-        margin: const EdgeInsets.only(right: _mangaHomeCardSpacing),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _hero(
-                ComicHeroTags.cover,
-                ComicCardSurface(
-                  child: _coverWithFade(
-                    url: comic.cover,
-                    width: width,
-                    height: double.infinity,
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              comic.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tt.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 2),
-            Row(
-              children: [
-                _popularBadge(),
-                const SizedBox(width: 3),
-                Text(
-                  ComicCard.formatPopular(comic.popular, l10n),
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontSize: 12,
-                  ),
-                ),
-                if (comic.authors.isNotEmpty) ...[
-                  const SizedBox(width: AppSpacing.xs),
-                  Expanded(
-                    child: Text(
-                      comic.authors.map((a) => a.name).join(' / '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.labelSmall?.copyWith(
-                        color: cs.onSurfaceVariant,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _hero(String Function(String base) tagOf, Widget child) {
-    final base = heroTagBase;
-    if (base == null) return child;
-    return AppHero(
-      tag: tagOf(base),
-      createRectTween: ComicHeroTags.createRectTween,
-      placeholderBuilder: _buildHeroPlaceholder,
-      child: child,
-    );
-  }
-
-  Widget _buildHeroPlaceholder(
-    BuildContext context,
-    Size heroSize,
-    Widget child,
-  ) {
-    return SizedBox(width: heroSize.width, height: heroSize.height);
-  }
-}
-
 // ── 通用组件 ──
-
-class _ImagePlaceholder extends StatelessWidget {
-  final IconData icon;
-
-  const _ImagePlaceholder({required this.icon});
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Container(
-      color: cs.surfaceContainerHighest,
-      child: Center(child: Icon(icon, color: cs.onSurfaceVariant, size: 32)),
-    );
-  }
-}
 
 /// 漫画网格卡片，多页面复用
 class ComicCard extends StatelessWidget {
@@ -194,7 +63,12 @@ class ComicCard extends StatelessWidget {
             comic.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: tt.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+            style: tt.bodyMedium?.copyWith(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              height: 1.25,
+              letterSpacing: -0.1,
+            ),
           )
         : Row(
             children: [
@@ -203,7 +77,12 @@ class ComicCard extends StatelessWidget {
                   comic.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                  style: tt.bodyMedium?.copyWith(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    height: 1.25,
+                    letterSpacing: -0.1,
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
@@ -258,25 +137,52 @@ class ComicCard extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           title,
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           Row(
             children: [
-              _popularBadge(),
-              const SizedBox(width: 3),
-              Flexible(
-                child: Text(
-                  formatPopular(comic.popular, l10n),
-                  overflow: TextOverflow.ellipsis,
-                  style: tt.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                    fontSize: 12,
+              if (comic.popular > 0) ...[
+                Flexible(
+                  child: Text(
+                    formatPopular(comic.popular, l10n),
+                    overflow: TextOverflow.ellipsis,
+                    style: tt.labelSmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 12,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
-              ),
+              ] else if (comic.themes.isNotEmpty || comic.authors.isNotEmpty) ...[
+                Flexible(
+                  child: Text(
+                    comic.themes.isNotEmpty
+                        ? comic.themes.first.name
+                        : comic.authors.first.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tt.labelSmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
               if (comic.datetimeUpdated != null) ...[
-                const SizedBox(width: AppSpacing.xs),
+                if (comic.popular > 0 ||
+                    comic.themes.isNotEmpty ||
+                    comic.authors.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Text(
+                      '·',
+                      style: tt.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                 Text(
                   TimeFormat.relativeOf(comic.datetimeUpdated!, l10n),
                   style: tt.labelSmall?.copyWith(
@@ -330,51 +236,25 @@ class _RankBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final gradientColors = switch (rank) {
-      1 => const [Color(0xFFFFE27A), Color(0xFFF5B942)],
-      2 => const [Color(0xFFF1F5F9), Color(0xFFC4CFDD)],
-      3 => const [Color(0xFFF7C6A3), Color(0xFFD98A5C)],
-      _ => null,
-    };
-    final foreground = switch (rank) {
-      1 => const Color(0xFF5A3B00),
-      2 => const Color(0xFF334155),
-      3 => const Color(0xFF5A2E0D),
-      _ => cs.onSurfaceVariant,
-    };
+    final isTop3 = rank <= 3;
     return Container(
-      width: 26,
-      height: 26,
+      height: 22,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: gradientColors == null ? cs.surfaceContainerHigh : null,
-        gradient: gradientColors == null
-            ? null
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: gradientColors,
-              ),
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.85),
-          width: 1.5,
-        ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x33000000),
-            blurRadius: 4,
-            offset: Offset(0, 1),
-          ),
-        ],
+        color: isTop3
+            ? cs.primary
+            : const Color(0xCC0D0E12),
+        borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        '$rank',
-        style: TextStyle(
-          color: foreground,
-          fontSize: rank >= 100 ? 10 : 12,
-          fontWeight: FontWeight.w800,
+        '#$rank',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 11,
+          fontWeight: FontWeight.w700,
           height: 1,
+          fontFeatures: [FontFeature.tabularFigures()],
         ),
       ),
     );

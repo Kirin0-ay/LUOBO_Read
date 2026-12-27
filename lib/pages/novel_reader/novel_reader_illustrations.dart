@@ -560,17 +560,17 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final chrome = ReaderChrome.of(context);
     final textTheme = theme.textTheme.apply(
-      bodyColor: ReaderChrome.onSurface,
-      displayColor: ReaderChrome.onSurface,
+      bodyColor: chrome.onSurface,
+      displayColor: chrome.onSurface,
     );
     return Theme(
       data: theme.copyWith(
         colorScheme: theme.colorScheme.copyWith(
-          brightness: Brightness.dark,
-          surface: ReaderChrome.surface,
-          onSurface: ReaderChrome.onSurface,
-          onSurfaceVariant: ReaderChrome.onSurfaceMuted,
+          surface: chrome.surface,
+          onSurface: chrome.onSurface,
+          onSurfaceVariant: chrome.onSurfaceMuted,
         ),
         textTheme: textTheme,
       ),
@@ -580,10 +580,10 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
         },
         child: AnnotatedRegion<SystemUiOverlayStyle>(
           value: _toolbarVisible
-              ? ReaderChrome.systemUiToolbar
-              : ReaderChrome.systemUiImmersive,
+              ? chrome.systemUiToolbar
+              : chrome.systemUiImmersive,
           child: Dialog.fullscreen(
-            backgroundColor: ReaderChrome.surface,
+            backgroundColor: chrome.surface,
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -617,7 +617,7 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                         curve: adaptiveCurve(context, Curves.easeOutCubic),
                         offset: Offset(0, _toolbarVisible ? 0 : -1),
                         child: ColoredBox(
-                          color: ReaderChrome.surface,
+                          color: chrome.barSurface,
                           child: SafeArea(
                             bottom: false,
                             child: Padding(
@@ -636,7 +636,7 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                                     tooltip: MaterialLocalizations.of(
                                       context,
                                     ).backButtonTooltip,
-                                    color: ReaderChrome.onSurface,
+                                    color: chrome.onSurface,
                                     onPressed: () =>
                                         Navigator.of(context).pop(),
                                     icon: const Icon(Icons.arrow_back),
@@ -648,7 +648,7 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: textTheme.labelMedium?.copyWith(
-                                        color: ReaderChrome.onSurfaceMuted,
+                                        color: chrome.onSurfaceMuted,
                                       ),
                                     ),
                                   ),
@@ -657,7 +657,7 @@ class _NovelReaderIllustrationsState extends State<NovelReaderIllustrations> {
                                       'novel-illustrations-settings',
                                     ),
                                     tooltip: l10n.readerSettingsTitle,
-                                    color: ReaderChrome.onSurface,
+                                    color: chrome.onSurface,
                                     onPressed: _showSettings,
                                     icon: const Icon(Icons.settings_outlined),
                                   ),

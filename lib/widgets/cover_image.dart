@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../sources/source_registry.dart';
 import '../utils/adaptive_motion.dart';
 import 'cover_placeholder.dart';
 
@@ -28,10 +29,17 @@ class CoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final uri = Uri.tryParse(url);
+    final profile = uri != null
+        ? SourceRegistry.instance.imageProfileForUrl(url)
+        : null;
+    final headers = profile?.imageHeadersFor(uri!);
+
     return ColoredBox(
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: CachedNetworkImage(
         imageUrl: url,
+        httpHeaders: headers,
         width: width,
         height: height,
         fit: fit,

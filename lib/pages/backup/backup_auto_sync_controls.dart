@@ -10,6 +10,7 @@ import '../../utils/dialog_width.dart';
 import '../../widgets/setting_tile_group.dart';
 import 'backup_labels.dart';
 
+import '../../widgets/liquid_ui_controls.dart';
 /// 自动同步最近配置变化开关与时间窗口设置。
 class BackupAutoSyncControls extends StatelessWidget {
   final BackupAutoSyncConfig config;
@@ -63,7 +64,7 @@ class BackupAutoSyncControls extends StatelessWidget {
 
     return SettingTileGroup(
       children: [
-        SwitchListTile(
+        LiquidGlassSwitchListTile(
           secondary: const Icon(Icons.sync_rounded),
           title: Text(l10n.backupAutoSyncTitle),
           subtitle: subtitle,

@@ -3,6 +3,9 @@
 ;   ISCC.exe /DSourceDir=... /DOutputDir=... /DOutputBaseFilename=...
 ;             /DAppVariant=DirectML [/DUseChineseIsl=1] tools\installer.iss
 
+#ifndef AppVersion
+  #define AppVersion "2.0.0"
+#endif
 #ifndef AppVariant
   #define AppVariant "DirectML"
 #endif
@@ -10,14 +13,13 @@
   #define SourceDir "..\build\release_staging\DirectML"
 #endif
 #ifndef OutputDir
-  #define OutputDir "..\dist\v1.0.0"
+  #define OutputDir "..\dist\v" + AppVersion
 #endif
 #ifndef OutputBaseFilename
-  #define OutputBaseFilename "LUOBO_Read-v1.0.0-windows-x64-" + AppVariant + "-setup"
+  #define OutputBaseFilename "LUOBO_Read-v" + AppVersion + "-windows-x64-" + AppVariant + "-setup"
 #endif
 
 #define AppName "LUOBO Read"
-#define AppVersion "1.0.0"
 #define AppPublisher "LUOBO Read"
 #define AppURL "https://github.com/Kirin0-ay/LUOBO_Read"
 #define AppExeName "luobo_read.exe"

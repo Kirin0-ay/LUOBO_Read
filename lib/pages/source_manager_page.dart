@@ -6,10 +6,13 @@ import '../l10n/app_localizations.dart';
 import '../sources/custom_source_manifest.dart';
 import '../sources/custom_source_store.dart';
 import '../sources/source_registry.dart';
+import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../utils/network_error.dart';
 import '../widgets/setting_tile_group.dart';
+import '../widgets/settings_section.dart';
+import '../widgets/studio_motion.dart';
 
 /// 漫画源管理：展示内置源与自定义源，支持导入/删除 JSON 源配置。
 class SourceManagerPage extends StatefulWidget {
@@ -120,82 +123,118 @@ class _SourceManagerPageState extends State<SourceManagerPage> {
         .toList(growable: false);
     final custom = _store.manifests;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.sourceManagerTitle),
-        actions: [
-          IconButton(
-            tooltip: l10n.sourceManagerImportAction,
-            onPressed: _showImportDialog,
-            icon: const Icon(Icons.add_link_rounded),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        children: [
-          _SectionHeader(title: l10n.sourceManagerBuiltIn),
-          SettingTileGroup(
+    return SettingsPageScaffold(
+      titleText: l10n.sourceManagerTitle,
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 820),
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              AppSpacing.md,
+              AppSpacing.xl,
+              AppSpacing.xxl,
+            ),
             children: [
-              for (final source in builtIns)
-                ListTile(
-                  leading: const Icon(Icons.public_rounded),
-                  title: Text(source.displayName),
-                  subtitle: Text(source.id),
-                  trailing: Chip(
-                    label: Text(l10n.sourceManagerReadOnly),
+              _SectionHeader(title: l10n.sourceManagerBuiltIn),
+              SettingTileGroup(
+                unified: true,
+                children: [
+                  for (final source in builtIns)
+                    ListTile(
+                      leading: SettingIconBadge(
+                        icon: Icons.public_rounded,
+                        color: cs.primary,
+                      ),
+                      title: Text(source.displayName),
+                      subtitle: Text(source.id),
+                      trailing: Chip(
+                        label: Text(l10n.sourceManagerReadOnly),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xl),
+              _SectionHeader(
+                title: l10n.sourceManagerCustom,
+                trailing: FilledButton.tonalIcon(
+                  onPressed: _showImportDialog,
+                  style: FilledButton.styleFrom(
                     visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
                   ),
+                  icon: const Icon(Icons.add_link_rounded, size: 18),
+                  label: Text(l10n.sourceManagerImportAction),
+                ),
+              ),
+              if (custom.isEmpty)
+                StudioGlassSurface(
+                  borderRadius: AppRadius.xlR,
+                  sigma: 22,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.xl,
+                      vertical: AppSpacing.xxl,
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(
+                          Icons.extension_outlined,
+                          size: 40,
+                          color: cs.outline,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(l10n.sourceManagerEmpty, style: tt.titleSmall),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          l10n.sourceManagerEmptyHint,
+                          style: AppTypography.meta(
+                            tt,
+                          )?.copyWith(color: cs.onSurfaceVariant),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                SettingTileGroup(
+                  unified: true,
+                  children: [
+                    for (final manifest in custom)
+                      ListTile(
+                        leading: const SettingIconBadge(
+                          icon: Icons.extension_rounded,
+                          color: Color(0xFF8B5CF6),
+                        ),
+                        title: Text(manifest.displayName),
+                        subtitle: Text(manifest.id),
+                        trailing: IconButton(
+                          tooltip: l10n.sourceManagerDelete,
+                          onPressed: () => _confirmDelete(manifest),
+                          icon: const Icon(Icons.delete_outline_rounded),
+                        ),
+                      ),
+                  ],
                 ),
             ],
           ),
-          const SizedBox(height: AppSpacing.lg),
-          _SectionHeader(title: l10n.sourceManagerCustom),
-          if (custom.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xl),
-              child: Column(
-                children: [
-                  Icon(Icons.extension_outlined, size: 48, color: cs.outline),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(l10n.sourceManagerEmpty, style: tt.titleSmall),
-                  const SizedBox(height: AppSpacing.xs),
-                  Text(
-                    l10n.sourceManagerEmptyHint,
-                    style: AppTypography.meta(
-                      tt,
-                    )?.copyWith(color: cs.onSurfaceVariant),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            )
-          else
-            SettingTileGroup(
-              children: [
-                for (final manifest in custom)
-                  ListTile(
-                    leading: const Icon(Icons.extension_rounded),
-                    title: Text(manifest.displayName),
-                    subtitle: Text(manifest.id),
-                    trailing: IconButton(
-                      tooltip: l10n.sourceManagerDelete,
-                      onPressed: () => _confirmDelete(manifest),
-                      icon: const Icon(Icons.delete_outline_rounded),
-                    ),
-                  ),
-              ],
-            ),
-        ],
+        ),
       ),
     );
   }
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title});
+  const _SectionHeader({required this.title, this.trailing});
 
   final String title;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -207,9 +246,16 @@ class _SectionHeader extends StatelessWidget {
         AppSpacing.xs,
         AppSpacing.sm,
       ),
-      child: Text(
-        title,
-        style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }

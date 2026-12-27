@@ -10,9 +10,13 @@ extension _NetworkProxySection on _NetworkPageState {
     final mode = _user.networkProxyMode;
 
     return SettingTileGroup(
+      unified: true,
       children: [
         ListTile(
-          leading: const Icon(Icons.shield_outlined),
+          leading: const SettingIconBadge(
+            icon: Icons.shield_outlined,
+            color: Color(0xFF0EA5E9),
+          ),
           title: Text(l10n.networkProxySettings),
           subtitle: Text(
             NetworkProxy.activeProxyDescription(l10n),

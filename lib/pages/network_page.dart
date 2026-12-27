@@ -30,6 +30,7 @@ import '../widgets/select_tile.dart';
 import '../widgets/setting_tile_group.dart';
 import '../widgets/settings_section.dart';
 
+import '../widgets/liquid_ui_controls.dart';
 part 'network/network_actions.dart';
 part 'network/network_advanced_section.dart';
 part 'network/network_nodes_section.dart';
@@ -173,10 +174,10 @@ class _NetworkPageState extends ConsumerState<NetworkPage>
     final isWide =
         ScreenLayout.contentWidth(screenWidth) >= ScreenLayout.wideBreakpoint;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.networkTitle),
-        actions: [
+    return SettingsPageScaffold(
+      titleText: l10n.networkTitle,
+      actions: [
+        if (!isWide) ...[
           IconButton(
             tooltip: l10n.networkRefreshSystemProxy,
             onPressed: _refreshingSystemProxy ? null : _refreshSystemProxy,
@@ -193,18 +194,24 @@ class _NetworkPageState extends ConsumerState<NetworkPage>
           ),
           const SizedBox(width: AppSpacing.xs),
         ],
-      ),
-      body: ListView(
-        padding: EdgeInsets.fromLTRB(hp, 8, hp, 32),
-        children: [
-          _buildStatusSection(l10n, tt, cs),
-          const SizedBox(height: AppSpacing.md),
-          _buildProxySection(l10n, tt, cs),
-          const SizedBox(height: AppSpacing.md),
-          _buildNodesSection(l10n, tt, cs, isWide: isWide),
-          const SizedBox(height: AppSpacing.md),
-          _buildAdvancedSection(l10n, tt, cs),
-        ],
+      ],
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(hp, 12, hp, 32),
+            children: [
+              _buildStatusSection(l10n, tt, cs, showProxyRefresh: isWide),
+              const SizedBox(height: AppSpacing.md),
+              _buildProxySection(l10n, tt, cs),
+              const SizedBox(height: AppSpacing.md),
+              _buildNodesSection(l10n, tt, cs, isWide: isWide),
+              const SizedBox(height: AppSpacing.md),
+              _buildAdvancedSection(l10n, tt, cs),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -216,8 +223,9 @@ class _NetworkPageState extends ConsumerState<NetworkPage>
   Widget _buildStatusSection(
     AppLocalizations l10n,
     TextTheme tt,
-    ColorScheme cs,
-  ) {
+    ColorScheme cs, {
+    bool showProxyRefresh = false,
+  }) {
     final health = _deriveHealth();
     final color = health.color(cs);
 
@@ -270,6 +278,37 @@ class _NetworkPageState extends ConsumerState<NetworkPage>
             ),
           ),
           const SizedBox(width: AppSpacing.sm),
+          if (showProxyRefresh) ...[
+            LiquidGlassButton(
+              onPressed: _refreshingSystemProxy ? null : _refreshSystemProxy,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (_refreshingSystemProxy)
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: cs.primary,
+                      ),
+                    )
+                  else
+                    Icon(Icons.refresh_rounded, size: 16, color: cs.onSurface),
+                  const SizedBox(width: 6),
+                  Text(
+                    l10n.networkRefreshSystemProxy,
+                    style: tt.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: cs.onSurface,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+          ],
           _buildTestButton(l10n, tt, cs),
         ],
       ),
@@ -277,23 +316,37 @@ class _NetworkPageState extends ConsumerState<NetworkPage>
   }
 
   Widget _buildTestButton(AppLocalizations l10n, TextTheme tt, ColorScheme cs) {
-    return FilledButton.tonalIcon(
+    return LiquidGlassButton(
       onPressed: _testingLatency ? null : _testLatency,
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        visualDensity: VisualDensity.compact,
-      ),
-      icon: _testingLatency
-          ? SizedBox(
-              width: 16,
-              height: 16,
+      selected: true,
+      tint: cs.primary,
+      foregroundColor: cs.primary,
+      highlightBorderColor: cs.primary,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (_testingLatency)
+            SizedBox(
+              width: 15,
+              height: 15,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 color: cs.primary,
               ),
             )
-          : const Icon(Icons.bolt_rounded, size: 18),
-      label: Text(l10n.networkTestLatencyShort),
+          else
+            Icon(Icons.bolt_rounded, size: 17, color: cs.primary),
+          const SizedBox(width: 4),
+          Text(
+            l10n.networkTestLatencyShort,
+            style: tt.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: cs.primary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -10,191 +10,159 @@ extension _ComicDetailSlivers on _ComicDetailPageState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // ── 漫画信息卡片 ──
-        Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Positioned.fill(
-              child: IgnorePointer(
-                child: ExcludeSemantics(
-                  child: ClipRect(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Opacity(
-                          opacity: cs.brightness == Brightness.dark
-                              ? 0.22
-                              : 0.18,
-                          child: ImageFiltered(
-                            imageFilter: ImageFilter.blur(
-                              sigmaX: 26,
-                              sigmaY: 26,
-                            ),
-                            child: CoverImage(
-                              url: comic.cover,
-                              placeholder: const SizedBox.shrink(),
-                              errorWidget: const SizedBox.shrink(),
-                            ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _hero(
+                ComicHeroTags.cover,
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: AppRadius.mdR,
+                    boxShadow: AppShadows.lg(cs),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: AppRadius.mdR,
+                    child: CoverBrightnessFilter(
+                      child: CoverImage(
+                        url: comic.cover,
+                        width: 124,
+                        height: 168,
+                        placeholder: ColoredBox(
+                          color: cs.surfaceContainerHighest,
+                        ),
+                        errorWidget: Container(
+                          color: cs.surfaceContainerHighest,
+                          child: Icon(
+                            Icons.broken_image,
+                            color: cs.onSurfaceVariant,
                           ),
                         ),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Theme.of(context).scaffoldBackgroundColor
-                                    .withValues(alpha: 0.15),
-                                Theme.of(context).scaffoldBackgroundColor
-                                    .withValues(alpha: 0.65),
-                                Theme.of(context).scaffoldBackgroundColor,
-                              ],
-                              stops: const [0.0, 0.65, 1.0],
-                            ),
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _hero(
-                    ComicHeroTags.cover,
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: AppRadius.lgR,
-                        boxShadow: AppShadows.md(cs),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: AppRadius.lgR,
-                        child: CoverBrightnessFilter(
-                          child: CoverImage(
-                            url: comic.cover,
-                            width: 120,
-                            height: 160,
-                            placeholder: ColoredBox(
-                              color: cs.surfaceContainerHighest,
-                            ),
-                            errorWidget: Container(
-                              color: cs.surfaceContainerHighest,
-                              child: Icon(
-                                Icons.broken_image,
-                                color: cs.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      comic.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        height: 1.25,
                       ),
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.lg),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          comic.name,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: tt.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        if (authors.isNotEmpty ||
-                            comic.status != null ||
-                            comic.region != null ||
-                            comic.themes.isNotEmpty)
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final author in authors)
-                                AuthorChip(
-                                  author: author,
-                                  onTap: () => _openAuthorWorks(author),
+                    const SizedBox(height: 10),
+                    if (authors.isNotEmpty ||
+                        comic.status != null ||
+                        comic.region != null ||
+                        comic.themes.isNotEmpty)
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final author in authors)
+                            AuthorChip(
+                              author: author,
+                              onTap: () => _openAuthorWorks(author),
+                            ),
+                          if (comic.status != null)
+                            InfoChip(
+                              icon: Icons.timelapse,
+                              label: comic.status!['display'] ?? '',
+                              color: cs.primary.withValues(alpha: 0.14),
+                              textColor: cs.primary,
+                            ),
+                          if (comic.region != null)
+                            InfoChip(
+                              icon: Icons.public,
+                              label: comic.region!['display'] ?? '',
+                              color: cs.secondary.withValues(alpha: 0.14),
+                              textColor: cs.secondary,
+                            ),
+                          for (final theme in comic.themes)
+                            ThemeChip(
+                              theme: theme,
+                              onTap: () => _openThemeWorks(theme),
+                              color: cs.tertiary.withValues(alpha: 0.14),
+                              textColor: cs.tertiary,
+                            ),
+                        ],
+                      ),
+                    if (comic.popular > 0 || comic.datetimeUpdated != null) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (comic.popular > 0)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.local_fire_department_rounded,
+                                  size: 14,
+                                  color: cs.primary,
                                 ),
-                              if (comic.status != null)
-                                InfoChip(
-                                  icon: Icons.timelapse,
-                                  label: comic.status!['display'] ?? '',
-                                  color: cs.primary.withValues(alpha: 0.12),
-                                  textColor: cs.primary,
+                                const SizedBox(width: 4),
+                                Text(
+                                  formatPopularCount(context, comic.popular),
+                                  style: tt.labelSmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
-                              if (comic.region != null)
-                                InfoChip(
-                                  icon: Icons.public,
-                                  label: comic.region!['display'] ?? '',
-                                  color: cs.secondary.withValues(alpha: 0.12),
-                                  textColor: cs.secondary,
-                                ),
-                              for (final theme in comic.themes)
-                                ThemeChip(
-                                  theme: theme,
-                                  onTap: () => _openThemeWorks(theme),
-                                  color: cs.tertiary.withValues(alpha: 0.12),
-                                  textColor: cs.tertiary,
-                                ),
-                            ],
-                          ),
-                        if (comic.popular > 0) ...[
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.local_fire_department,
-                                size: 14,
-                                color: cs.primary,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                formatPopularCount(context, comic.popular),
-                                style: tt.labelSmall?.copyWith(
+                              ],
+                            ),
+                          if (comic.datetimeUpdated != null)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.schedule_rounded,
+                                  size: 13,
                                   color: cs.onSurfaceVariant,
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (comic.datetimeUpdated != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.update,
-                                size: 14,
-                                color: cs.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                TimeFormat.relativeOf(
-                                  comic.datetimeUpdated!,
-                                  AppLocalizations.of(context)!,
+                                const SizedBox(width: 4),
+                                Text(
+                                  TimeFormat.relativeOf(
+                                    comic.datetimeUpdated!,
+                                    AppLocalizations.of(context)!,
+                                  ),
+                                  style: tt.labelSmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
                                 ),
-                                style: tt.labelSmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
+                              ],
+                            ),
                         ],
-                      ],
-                    ),
-                  ),
-                ],
+                      ),
+                    ],
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         // ── 简介 ──（横屏左栏空间充裕，默认展开；竖屏仍折叠 3 行）
-        if (comic.brief != null && comic.brief!.isNotEmpty)
+        if (comic.brief != null && comic.brief!.isNotEmpty) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
+            child: Divider(
+              height: 1,
+              color: cs.outlineVariant.withValues(alpha: 0.25),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
             child: Builder(
               builder: (context) {
                 final expanded =
@@ -209,25 +177,45 @@ extension _ComicDetailSlivers on _ComicDetailPageState {
               },
             ),
           ),
+        ],
       ],
     );
   }
 
   Widget _buildDetailActionRow(Comic comic) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
     child: _buildDetailActions(comic),
   );
 
-  List<Widget> _buildChapterControls(ColorScheme cs, Comic comic) {
+  List<Widget> _buildChapterControls(
+    ColorScheme cs,
+    Comic comic, {
+    bool showDesktopHeading = false,
+  }) {
+    final tt = Theme.of(context).textTheme;
     return [
       // ── 分组切换 ──
       if (comic.groups != null && comic.groups!.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            showDesktopHeading ? 12 : 14,
+            16,
+            8,
+          ),
           child: _totalPages <= 1
               // 无分页时把排序按钮放到分组按钮后面，节省空间
               ? Row(
                   children: [
+                    if (showDesktopHeading) ...[
+                      Text(
+                        '章节目录',
+                        style: tt.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                    ],
                     Expanded(child: _buildGroupSegments(comic)),
                     AnimatedSwitcher(
                       duration: const Duration(milliseconds: 160),
@@ -266,46 +254,36 @@ extension _ComicDetailSlivers on _ComicDetailPageState {
                   child: Row(
                     children: List.generate(_totalPages, (i) {
                       final isSelected = i == _chapterPage;
-                      final pageButtonShape = RoundedRectangleBorder(
-                        borderRadius: AppRadius.mdR,
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          right: i + 1 < _totalPages ? 6 : 0,
+                        ),
+                        child: LiquidGlassButton(
+                          onPressed: isSelected
+                              ? () {}
+                              : () => _loadChapterPage(i),
+                          selected: isSelected,
+                          prominent: isSelected,
+                          tint: isSelected ? cs.primary : null,
+                          foregroundColor: isSelected
+                              ? cs.primary
+                              : cs.onSurfaceVariant,
+                          minWidth: 38,
+                          minHeight: 38,
+                          padding: EdgeInsets.zero,
+                          radius: 14,
+                          pressedScale: 1.08,
+                          child: Text(
+                            '${i + 1}',
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
                       );
-                      return isSelected
-                          ? FilledButton(
-                              onPressed: () {},
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(38, 38),
-                                maximumSize: const Size(38, 38),
-                                fixedSize: const Size(38, 38),
-                                padding: EdgeInsets.zero,
-                                backgroundColor: cs.primary,
-                                foregroundColor: cs.onPrimary,
-                                disabledBackgroundColor: cs.primary,
-                                disabledForegroundColor: cs.onPrimary,
-                                shape: pageButtonShape,
-                                tapTargetSize: MaterialTapTargetSize.padded,
-                                visualDensity: VisualDensity.standard,
-                              ),
-                              child: Text('${i + 1}'),
-                            )
-                          : FilledButton.tonal(
-                              onPressed: () => _loadChapterPage(i),
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(38, 38),
-                                maximumSize: const Size(38, 38),
-                                fixedSize: const Size(38, 38),
-                                padding: EdgeInsets.zero,
-                                backgroundColor: cs.surfaceContainerHigh,
-                                foregroundColor: cs.onSurfaceVariant,
-                                shape: pageButtonShape,
-                                side: BorderSide(
-                                  color: controlOutlineColor(cs),
-                                  width: 0.5,
-                                ),
-                                tapTargetSize: MaterialTapTargetSize.padded,
-                                visualDensity: VisualDensity.standard,
-                              ),
-                              child: Text('${i + 1}'),
-                            );
                     }),
                   ),
                 ),
@@ -338,7 +316,7 @@ extension _ComicDetailSlivers on _ComicDetailPageState {
     ];
   }
 
-  List<Widget> _buildChapterSlivers() {
+  List<Widget> _buildChapterSlivers({bool desktopStyle = false}) {
     return [
       if (_loadingChapters &&
           (!_keepShowingCachedChapters || _chapters.isEmpty))
@@ -349,30 +327,33 @@ extension _ComicDetailSlivers on _ComicDetailPageState {
           ),
         )
       else if (_chapters.isNotEmpty)
-        _buildChapterGrid(),
-      SliverPadding(
-        padding: EdgeInsets.only(bottom: _readingActionsBottomPadding),
-      ),
+        _buildChapterGrid(desktopStyle: desktopStyle),
+      if (!desktopStyle)
+        SliverPadding(
+          padding: EdgeInsets.only(bottom: _readingActionsBottomPadding),
+        ),
     ];
   }
 
-  Widget _buildChapterGrid() {
+  Widget _buildChapterGrid({bool desktopStyle = false}) {
     final chapters = _displayChapters;
     return SliverPadding(
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      padding: EdgeInsets.symmetric(horizontal: desktopStyle ? 24 : AppSpacing.lg),
       sliver: SliverGrid(
         key: _chapterGridKey,
         delegate: SliverChildBuilderDelegate(
-          (_, i) => _buildChapterCard(chapters[i]),
+          (_, i) => _buildChapterCard(chapters[i], desktopStyle: desktopStyle),
           childCount: chapters.length,
         ),
         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 150,
-          mainAxisExtent: chapterTileExtent(
-            MediaQuery.textScalerOf(context).scale(1),
-          ),
-          mainAxisSpacing: 6,
-          crossAxisSpacing: 6,
+          maxCrossAxisExtent: desktopStyle ? 235 : 150,
+          mainAxisExtent: desktopStyle
+              ? 74
+              : chapterTileExtent(
+                  MediaQuery.textScalerOf(context).scale(1),
+                ),
+          mainAxisSpacing: desktopStyle ? 12 : 6,
+          crossAxisSpacing: desktopStyle ? 12 : 6,
         ),
       ),
     );

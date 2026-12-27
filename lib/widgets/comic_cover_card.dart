@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/comic.dart' hide Theme;
 import '../theme/app_radius.dart';
-import '../theme/app_spacing.dart';
-import '../theme/app_status_colors.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/time_format.dart';
 import '../widgets/comic_card_surface.dart';
@@ -97,49 +95,52 @@ class ComicCoverCard extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 8),
                 Text(
                   comic.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: tt.bodySmall?.copyWith(fontWeight: FontWeight.w600),
+                  style: tt.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    height: 1.25,
+                    letterSpacing: -0.1,
+                  ),
                 ),
-                const SizedBox(height: 2),
+                const SizedBox(height: 3),
                 if (showPopular || showUpdateTime)
                   Row(
                     children: [
                       if (showPopular) ...[
-                        Container(
-                          width: 16,
-                          height: 16,
-                          decoration: BoxDecoration(
-                            color: AppStatusColors.hotAccent.withValues(
-                              alpha: 0.14,
-                            ),
-                            borderRadius: BorderRadius.circular(AppRadius.xs),
-                          ),
-                          child: const Icon(
-                            Icons.local_fire_department,
-                            size: 11,
-                            color: AppStatusColors.hotAccent,
-                          ),
-                        ),
-                        const SizedBox(width: 3),
                         Flexible(
                           child: Text(
                             formatPopular(comic.popular, l10n),
                             overflow: TextOverflow.ellipsis,
-                            style: metaStyle,
+                            style: metaStyle?.copyWith(
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
                           ),
                         ),
                       ],
-                      if (showUpdateTime && comic.datetimeUpdated != null) ...[
-                        const SizedBox(width: AppSpacing.xs),
+                      if (showPopular &&
+                          showUpdateTime &&
+                          comic.datetimeUpdated != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          child: Text(
+                            '·',
+                            style: metaStyle?.copyWith(
+                              color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (showUpdateTime && comic.datetimeUpdated != null)
                         Text(
                           TimeFormat.relativeOf(comic.datetimeUpdated!, l10n),
                           style: metaStyle,
                         ),
-                      ],
                     ],
                   ),
               ],

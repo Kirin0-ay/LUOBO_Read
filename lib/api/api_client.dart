@@ -5,6 +5,7 @@ import '../sources/adapters/copy_manga_adapter.dart';
 import '../sources/adapters/hot_manga_adapter.dart';
 import '../sources/builtin/copy_manga_source.dart';
 import '../sources/builtin/hot_manga_source.dart';
+import '../sources/jm/jm_api_client.dart';
 import '../sources/request_scheduler.dart';
 import '../utils/app_dio.dart';
 import '../utils/data_cache.dart';
@@ -31,6 +32,7 @@ class ApiClient {
   late final MangaApi manga;
   late final HotMangaAdapter hotManga;
   late final CopyMangaAdapter copyManga;
+  late final JmApiClient jmManga;
   late final NovelApi novel;
   late final NetworkApi network;
   late final UserApi user;
@@ -76,12 +78,14 @@ class ApiClient {
       ),
     );
 
+    jmManga = JmApiClient();
     manga = MangaApi(
       _transport,
       copyScheduler: RequestScheduler(
         maxConcurrent: copyLimit.maxConcurrent,
         minInterval: copyLimit.minInterval,
       ),
+      jmClient: jmManga,
     );
     hotManga = HotMangaAdapter(manga);
     copyManga = CopyMangaAdapter(manga);

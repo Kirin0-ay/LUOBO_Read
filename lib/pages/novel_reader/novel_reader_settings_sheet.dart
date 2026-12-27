@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:flutter/material.dart';
@@ -13,6 +14,7 @@ import '../../theme/app_radius.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_status_colors.dart';
 import '../../theme/novel_reader_theme.dart';
+import '../../utils/adaptive_motion.dart';
 import '../../utils/app_logger.dart';
 import '../../utils/app_platform.dart';
 import '../../utils/font_manager.dart';
@@ -40,11 +42,13 @@ class NovelReaderSettingsSheet extends StatefulWidget {
     this.fontFamily,
     this.dragPreview,
     this.showEpubLayout = false,
+    this.isDesktopPanel = false,
   });
 
   final NovelReaderSettings settings;
   final ValueChanged<NovelReaderSettings> onChanged;
   final bool showEpubLayout;
+  final bool isDesktopPanel;
 
   /// 宿主已加载的正文有效字体族；null 跟随应用字体。
   final String? fontFamily;
@@ -109,24 +113,178 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
 
   void _setDragPreview(bool dragging) => widget.dragPreview?.value = dragging;
 
+  ThemeData _desktopPanelTheme(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    return theme.copyWith(
+      colorScheme: cs.copyWith(
+        surfaceContainerLow: isDark
+            ? Colors.white.withValues(alpha: 0.055)
+            : Colors.black.withValues(alpha: 0.03),
+        surfaceContainer: isDark
+            ? Colors.white.withValues(alpha: 0.07)
+            : Colors.black.withValues(alpha: 0.045),
+        surfaceContainerHigh: isDark
+            ? Colors.white.withValues(alpha: 0.095)
+            : Colors.black.withValues(alpha: 0.06),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return cs.primary.withValues(alpha: isDark ? 0.24 : 0.16);
+            }
+            return isDark
+                ? Colors.white.withValues(alpha: 0.045)
+                : Colors.black.withValues(alpha: 0.03);
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return isDark ? const Color(0xFFFFDCE3) : cs.primary;
+            }
+            return cs.onSurfaceVariant;
+          }),
+          side: WidgetStatePropertyAll(
+            BorderSide(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.10)
+                  : Colors.black.withValues(alpha: 0.08),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  BoxDecoration _desktopPanelDecoration(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = cs.brightness == Brightness.dark;
+    final isAmoled = isDark && cs.surface == Colors.black;
+    final borderColor = isDark
+        ? Colors.white.withValues(alpha: 0.12)
+        : Colors.black.withValues(alpha: 0.08);
+    return BoxDecoration(
+      color: isDark
+          ? (isAmoled ? Colors.black.withValues(alpha: 0.86) : null)
+          : Colors.white.withValues(alpha: 0.93),
+      gradient: isDark && !isAmoled
+          ? LinearGradient(
+              begin: Alignment.topRight,
+              end: Alignment.bottomLeft,
+              colors: [
+                const Color(0xFF2A212C).withValues(alpha: 0.82),
+                const Color(0xFF1A1E2A).withValues(alpha: 0.84),
+                const Color(0xFF161924).withValues(alpha: 0.86),
+              ],
+            )
+          : null,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: borderColor),
+    );
+  }
+
   Future<void> _openThemeSettings() async {
     var draft = _settings;
     final initial = draft;
-    await showAppSheet<void>(
-      context,
-      heightFactor: 1,
-      maxHeightFactor: 1,
-      maxWidth: double.infinity,
-      child: _NovelThemeSettingsSheet(
-        settings: initial,
-        fontFamily: widget.fontFamily,
-        systemBrightness: widget.systemBrightness,
-        topInset:
-            View.of(context).viewPadding.top /
-            View.of(context).devicePixelRatio,
-        onDraftChanged: (settings) => draft = settings,
-      ),
-    );
+    if (widget.isDesktopPanel) {
+      final reducedMotion = prefersReducedMotion(context);
+      await showGeneralDialog<void>(
+        context: context,
+        barrierDismissible: true,
+        barrierLabel: AppLocalizations.of(context)!.novelReaderTheme,
+        barrierColor: Colors.black.withValues(alpha: 0.24),
+        transitionDuration: reducedMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
+        pageBuilder: (dialogContext, _, _) {
+          final isDark =
+              Theme.of(dialogContext).brightness == Brightness.dark;
+          return Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 48, 16, 16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: isDark ? 0.42 : 0.16,
+                          ),
+                          blurRadius: 32,
+                          offset: const Offset(-4, 12),
+                        ),
+                      ],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(20),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                        child: DecoratedBox(
+                          decoration: _desktopPanelDecoration(dialogContext),
+                          child: Theme(
+                            data: _desktopPanelTheme(dialogContext),
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: _NovelThemeSettingsSheet(
+                                settings: initial,
+                                fontFamily: widget.fontFamily,
+                                systemBrightness: widget.systemBrightness,
+                                topInset: 0,
+                                onDraftChanged: (settings) => draft = settings,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+        transitionBuilder: (context, animation, _, child) {
+          if (reducedMotion) return child;
+          final curved = CurvedAnimation(
+            parent: animation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return FadeTransition(
+            opacity: curved,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0.14, 0),
+                end: Offset.zero,
+              ).animate(curved),
+              child: child,
+            ),
+          );
+        },
+      );
+    } else {
+      await showAppSheet<void>(
+        context,
+        heightFactor: 1,
+        maxHeightFactor: 1,
+        maxWidth: double.infinity,
+        child: _NovelThemeSettingsSheet(
+          settings: initial,
+          fontFamily: widget.fontFamily,
+          systemBrightness: widget.systemBrightness,
+          topInset:
+              View.of(context).viewPadding.top /
+              View.of(context).devicePixelRatio,
+          onDraftChanged: (settings) => draft = settings,
+        ),
+      );
+    }
     // 返回、点屏障和拖拽收起共享同一提交点，正文仅重排一次。
     if (mounted && draft != initial) _change(draft);
   }
@@ -134,20 +292,23 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final tt = Theme.of(context).textTheme;
+    final theme = Theme.of(context);
+    final tt = theme.textTheme;
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     final original = widget.showEpubLayout && _settings.epubOriginalLayout;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    final bodyContent = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (!widget.isDesktopPanel) ...[
           Text(
             l10n.novelReaderSettings,
             style: tt.titleMedium?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: AppSpacing.xl),
-          if (widget.showEpubLayout) ...[
+        ],
+        if (widget.showEpubLayout) ...[
             SettingsSection(
               child: SwitchListTile.adaptive(
                 key: const ValueKey('epub-original-layout'),
@@ -436,22 +597,24 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
               ),
             ),
           ],
-          const SizedBox(height: AppSpacing.sm),
-          SettingsSection(
-            child: ListTileTheme.merge(
-              minLeadingWidth: AppIconSize.lg,
-              horizontalTitleGap: AppSpacing.sm,
-              child: SwitchListTile.adaptive(
-                key: const ValueKey('novel-keep-screen-on'),
-                contentPadding: EdgeInsets.zero,
-                secondary: _cardIcon(Icons.lightbulb_outline),
-                title: Text(l10n.novelReaderKeepScreenOn),
-                value: _settings.keepScreenOn,
-                onChanged: (value) =>
-                    _change(_settings.copyWith(keepScreenOn: value)),
+          if (!AppPlatform.supportsDesktopReaderInput) ...[
+            const SizedBox(height: AppSpacing.sm),
+            SettingsSection(
+              child: ListTileTheme.merge(
+                minLeadingWidth: AppIconSize.lg,
+                horizontalTitleGap: AppSpacing.sm,
+                child: SwitchListTile.adaptive(
+                  key: const ValueKey('novel-keep-screen-on'),
+                  contentPadding: EdgeInsets.zero,
+                  secondary: _cardIcon(Icons.lightbulb_outline),
+                  title: Text(l10n.novelReaderKeepScreenOn),
+                  value: _settings.keepScreenOn,
+                  onChanged: (value) =>
+                      _change(_settings.copyWith(keepScreenOn: value)),
+                ),
               ),
             ),
-          ),
+          ],
           const SizedBox(height: AppSpacing.sm),
           ReaderStatusSettingsSection(
             prefs: NovelReaderStatusSettings(),
@@ -459,7 +622,101 @@ class _NovelReaderSettingsSheetState extends State<NovelReaderSettingsSheet> {
             onChanged: () => widget.onChanged(_settings),
           ),
         ],
-      ),
+      );
+
+    if (widget.isDesktopPanel) {
+      final borderColor = isDark
+          ? Colors.white.withValues(alpha: 0.12)
+          : Colors.black.withValues(alpha: 0.08);
+      return Material(
+        type: MaterialType.transparency,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.16),
+                blurRadius: 32,
+                offset: const Offset(-4, 12),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+              child: DecoratedBox(
+                decoration: _desktopPanelDecoration(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 14, 10, 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(
+                                alpha: isDark ? 0.18 : 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(9),
+                            ),
+                            child: Icon(
+                              Icons.tune_rounded,
+                              size: 17,
+                              color: cs.primary,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              l10n.novelReaderSettings,
+                              style: tt.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            tooltip: MaterialLocalizations.of(
+                              context,
+                            ).closeButtonTooltip,
+                            style: IconButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              foregroundColor: cs.onSurfaceVariant,
+                            ),
+                            icon: const Icon(Icons.close_rounded, size: 19),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, thickness: 1, color: borderColor),
+                    Expanded(
+                      child: Theme(
+                        data: _desktopPanelTheme(context),
+                        child: Scrollbar(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+                            child: bodyContent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: bodyContent,
     );
   }
 

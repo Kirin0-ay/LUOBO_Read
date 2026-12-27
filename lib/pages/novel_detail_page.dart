@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
 import '../utils/cover_brightness_filter.dart';
 import '../utils/download_manager.dart';
@@ -37,8 +39,8 @@ import '../widgets/novel_comments_sheet.dart';
 import '../widgets/novel_hero_tags.dart';
 import '../widgets/novel_volume_catalog.dart';
 import '../widgets/novel_widgets.dart';
-import 'comic_detail_page.dart'
-    show ChapterCard, comicDetailUsesTwoPane, comicDetailInfoPaneWidth;
+import '../widgets/studio_motion.dart';
+import 'comic_detail_page.dart' show ChapterCard, comicDetailUsesTwoPane;
 import 'novel_filter_page.dart';
 
 part 'novel_detail_page_parts/read_button.dart';
@@ -682,84 +684,156 @@ class _NovelDetailPageState extends ConsumerState<NovelDetailPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final book = _detail?.book;
     final size = MediaQuery.sizeOf(context);
-    final showReadButton = book != null || _canRead;
+    final isWide = comicDetailUsesTwoPane(size);
+    final showReadButton = (book != null || _canRead) && !(isWide && book != null);
     final hasDownloads = _hasDownloads;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          book?.name ?? l10n.novelTitle,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          IconButton(
-            key: const ValueKey('novel_detail_bookmark'),
-            icon: Icon(
-              _bookmarkGrouped
-                  ? Icons.bookmark_added
-                  : Icons.bookmark_add_outlined,
-            ),
-            tooltip: _bookmarkGrouped ? l10n.bookmarkRemove : l10n.bookmarkAdd,
-            onPressed: _toggleBookmarkGroup,
-          ),
-        ],
-      ),
-      // 继续阅读固定在右下角，与漫画详情页的续读入口同款、同位置。
-      body: Stack(
+
+    return StudioAmbientBackdrop(
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          if (book == null)
-            (_detailLoading
-                ? const Center(child: ExpressiveLoadingIndicator())
-                : ErrorRetryView(
-                    message: novelErrorMessage(
-                      _detailError,
-                      fallback: l10n.novelLoadFailed,
-                    ),
-                    onRetry: () => _loadDetail(refresh: true),
-                  ))
-          else
-            _buildBody(book),
-          // 详情拉不到时也要能续读：轻小说进度是本机数据，离线可续。
-          if (showReadButton || hasDownloads)
-            Positioned(
-              left: book != null && comicDetailUsesTwoPane(size)
-                  ? comicDetailInfoPaneWidth(size) + 1 + AppSpacing.lg
-                  : AppSpacing.lg,
-              right: AppSpacing.lg,
-              bottom: AppSpacing.lg,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  // 与漫画一致，下载中心固定在右下续读按钮上方。
-                  if (hasDownloads)
-                    Padding(
-                      padding: EdgeInsets.only(
-                        bottom: showReadButton ? AppSpacing.md : 0,
-                      ),
-                      child: FloatingActionButton(
-                        heroTag: 'novel_download_center',
-                        tooltip: l10n.downloadCenterTitle,
-                        onPressed: () => context
-                            .pushNamed(
-                              AppRoutes.downloadCenter,
-                              queryParameters: {
-                                'tab': _hasDownloadTasks ? '2' : '1',
-                              },
-                            )
-                            .then((_) => _onDownloadsChanged()),
-                        child: const Icon(
-                          Icons.download_for_offline,
-                          size: AppIconSize.xl,
+          if (book != null && book.cover.isNotEmpty)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ExcludeSemantics(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Opacity(
+                        opacity: isDark ? 0.24 : 0.16,
+                        child: ImageFiltered(
+                          imageFilter: ImageFilter.blur(
+                            sigmaX: 54,
+                            sigmaY: 54,
+                          ),
+                          child: CoverImage(
+                            url: book.cover,
+                            placeholder: const SizedBox.shrink(),
+                            errorWidget: const SizedBox.shrink(),
+                          ),
                         ),
                       ),
-                    ),
-                  if (showReadButton) _buildReadButton(),
-                ],
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              (isDark ? const Color(0xFF0A0D15) : Colors.white)
+                                  .withValues(alpha: 0.28),
+                              (isDark
+                                      ? const Color(0xFF0A0D15)
+                                      : const Color(0xFFF2F4F9))
+                                  .withValues(alpha: 0.68),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              scrolledUnderElevation: 0,
+              title: isWide
+                  ? null
+                  : Text(
+                      book?.name ?? l10n.novelTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              actions: [
+                if (isWide && hasDownloads)
+                  IconButton(
+                    key: const ValueKey('novel_downloads_action'),
+                    icon: const Icon(Icons.download_for_offline_outlined),
+                    tooltip: l10n.downloadCenterTitle,
+                    onPressed: () => context
+                        .pushNamed(
+                          AppRoutes.downloadCenter,
+                          queryParameters: {
+                            'tab': _hasDownloadTasks ? '2' : '1',
+                          },
+                        )
+                        .then((_) => _onDownloadsChanged()),
+                  ),
+                IconButton(
+                  key: const ValueKey('novel_detail_bookmark'),
+                  icon: Icon(
+                    _bookmarkGrouped
+                        ? Icons.bookmark_added
+                        : Icons.bookmark_add_outlined,
+                    color: _bookmarkGrouped ? cs.primary : null,
+                  ),
+                  tooltip: _bookmarkGrouped
+                      ? l10n.bookmarkRemove
+                      : l10n.bookmarkAdd,
+                  onPressed: _toggleBookmarkGroup,
+                ),
+              ],
+            ),
+            // 竖屏维持右下角续读入口；宽屏桌面由顶部 Hero 横幅主按钮直接承载。
+            body: Stack(
+              children: [
+                if (book == null)
+                  (_detailLoading
+                      ? const Center(child: ExpressiveLoadingIndicator())
+                      : ErrorRetryView(
+                          message: novelErrorMessage(
+                            _detailError,
+                            fallback: l10n.novelLoadFailed,
+                          ),
+                          onRetry: () => _loadDetail(refresh: true),
+                        ))
+                else
+                  _buildBody(book),
+                if (showReadButton || (!isWide && hasDownloads))
+                  Positioned(
+                    left: AppSpacing.lg,
+                    right: AppSpacing.lg,
+                    bottom: AppSpacing.lg,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (!isWide && hasDownloads)
+                          Padding(
+                            padding: EdgeInsets.only(
+                              bottom: showReadButton ? AppSpacing.md : 0,
+                            ),
+                            child: FloatingActionButton(
+                              heroTag: 'novel_download_center',
+                              tooltip: l10n.downloadCenterTitle,
+                              onPressed: () => context
+                                  .pushNamed(
+                                    AppRoutes.downloadCenter,
+                                    queryParameters: {
+                                      'tab': _hasDownloadTasks ? '2' : '1',
+                                    },
+                                  )
+                                  .then((_) => _onDownloadsChanged()),
+                              child: const Icon(
+                                Icons.download_for_offline,
+                                size: AppIconSize.xl,
+                              ),
+                            ),
+                          ),
+                        if (showReadButton) _buildReadButton(),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );

@@ -23,6 +23,7 @@ import '../theme/app_spacing.dart';
 import '../utils/app_logger.dart';
 import '../utils/toast.dart';
 import '../widgets/error_retry_view.dart';
+import '../widgets/settings_section.dart';
 import 'backup/backup_content_controls.dart';
 import 'backup/backup_labels.dart';
 import 'backup/backup_password_dialog.dart';
@@ -755,50 +756,53 @@ class _BackupPageState extends ConsumerState<BackupPage> {
 
     return PopScope(
       canPop: !_working,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(l10n.backupTitle),
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(48 + AppSpacing.md),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                0,
-                AppSpacing.lg,
-                AppSpacing.md,
-              ),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<bool>(
-                      segments: [
-                        ButtonSegment(
-                          value: true,
-                          label: Text(l10n.backupWebDav),
-                          icon: const Icon(Icons.cloud_outlined),
-                        ),
-                        ButtonSegment(
-                          value: false,
-                          label: Text(l10n.backupLocal),
-                          icon: const Icon(Icons.folder_outlined),
-                        ),
-                      ],
-                      selected: {_webDav},
-                      onSelectionChanged: _busy
-                          ? null
-                          : (value) {
-                              setState(() => _webDav = value.single);
-                              // 切到 WebDAV 页签时自动拉取一次远端列表，不阻塞整页操作。
-                              if (_webDav &&
-                                  _webDavEnabled &&
-                                  _config != null &&
-                                  !_listing) {
-                                unawaited(_refreshRemote());
-                              }
-                            },
+      child: SettingsPageScaffold(
+        titleText: l10n.backupTitle,
+        appBarBottom: PreferredSize(
+          preferredSize: const Size.fromHeight(48 + AppSpacing.md),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.md,
+            ),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1040),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<bool>(
+                        segments: [
+                          ButtonSegment(
+                            value: true,
+                            label: Text(l10n.backupWebDav),
+                            icon: const Icon(Icons.cloud_outlined),
+                          ),
+                          ButtonSegment(
+                            value: false,
+                            label: Text(l10n.backupLocal),
+                            icon: const Icon(Icons.folder_outlined),
+                          ),
+                        ],
+                        selected: {_webDav},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (value) {
+                                setState(() => _webDav = value.single);
+                                // 切到 WebDAV 页签时自动拉取一次远端列表，不阻塞整页操作。
+                                if (_webDav &&
+                                    _webDavEnabled &&
+                                    _config != null &&
+                                    !_listing) {
+                                  unawaited(_refreshRemote());
+                                }
+                              },
+                      ),
                     ),
                   ),
                 ),
@@ -846,96 +850,125 @@ class _BackupPageState extends ConsumerState<BackupPage> {
                 onRetry: _loadSettings,
               )
             : Align(
-                alignment: Alignment.topLeft,
+                alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1120),
-                  child: ListView(
-                    padding: const EdgeInsets.all(AppSpacing.xl),
-                    children: [
-                      if (_webDav) ...[
-                        WebDavPanel(
-                          key: ValueKey((_config?.root, _credentials.username)),
-                          config: _config,
-                          entries: _entries,
-                          retentionLimit: _retentionLimit,
-                          onRetentionChanged: (value) => _perform(() async {
-                            await _settings.saveRetentionLimit(value);
-                            if (!mounted) return;
-                            setState(() => _retentionLimit = value);
-                          }),
-                          enabled: _webDavEnabled,
-                          interactive: !_busy,
-                          canUpload: _selected.isNotEmpty,
-                          listed: _listed,
-                          listing: _listing,
-                          schedule: _schedule,
-                          autoSync: _autoSync,
-                          lastAutoSyncStatus: _lastAutoSyncStatus,
-                          autoSyncReady: _autoSyncReady,
-                          autoSyncHint: _autoSyncHint(l10n),
-                          scheduleReady: _scheduleReady,
-                          scheduleHint: _scheduleHint(l10n),
-                          onConfirmUnencryptedSensitive:
-                              _hasUnconfirmedAutoSensitive
-                              ? _confirmUnencryptedSensitiveFromBanner
-                              : null,
-                          error: _listError,
-                          onToggle: _toggleWebDav,
-                          onConfigure: () => _perform(_configure),
-                          onTest: () => _perform(() async {
-                            await _controller.test(_config!, _credentials);
-                            _toast(l10n.backupTestSucceeded);
-                          }),
-                          onUpload: () => _perform(() => _export(remote: true)),
-                          onRefresh: () => unawaited(_refreshRemote()),
-                          onRestore: (entry) => _perform(() async {
-                            final bytes = await _controller.download(
-                              _config!,
-                              _credentials,
-                              entry,
+                  constraints: const BoxConstraints(maxWidth: 1040),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final isWide = constraints.maxWidth >= 820;
+                      final primaryPanel = _webDav
+                          ? WebDavPanel(
+                              key: ValueKey(
+                                (_config?.root, _credentials.username),
+                              ),
+                              config: _config,
+                              entries: _entries,
+                              retentionLimit: _retentionLimit,
+                              onRetentionChanged: (value) =>
+                                  _perform(() async {
+                                    await _settings.saveRetentionLimit(value);
+                                    if (!mounted) return;
+                                    setState(() => _retentionLimit = value);
+                                  }),
+                              enabled: _webDavEnabled,
+                              interactive: !_busy,
+                              canUpload: _selected.isNotEmpty,
+                              listed: _listed,
+                              listing: _listing,
+                              schedule: _schedule,
+                              autoSync: _autoSync,
+                              lastAutoSyncStatus: _lastAutoSyncStatus,
+                              autoSyncReady: _autoSyncReady,
+                              autoSyncHint: _autoSyncHint(l10n),
+                              scheduleReady: _scheduleReady,
+                              scheduleHint: _scheduleHint(l10n),
+                              onConfirmUnencryptedSensitive:
+                                  _hasUnconfirmedAutoSensitive
+                                  ? _confirmUnencryptedSensitiveFromBanner
+                                  : null,
+                              error: _listError,
+                              onToggle: _toggleWebDav,
+                              onConfigure: () => _perform(_configure),
+                              onTest: () => _perform(() async {
+                                await _controller.test(_config!, _credentials);
+                                _toast(l10n.backupTestSucceeded);
+                              }),
+                              onUpload: () =>
+                                  _perform(() => _export(remote: true)),
+                              onRefresh: () => unawaited(_refreshRemote()),
+                              onRestore: (entry) => _perform(() async {
+                                final bytes = await _controller.download(
+                                  _config!,
+                                  _credentials,
+                                  entry,
+                                );
+                                if (await _decodeAndRestore(bytes)) {
+                                  await _settings.recordLastSyncedFileName(
+                                    entry.name,
+                                  );
+                                }
+                              }),
+                              onDelete: (entry) =>
+                                  _perform(() => _deleteRemote([entry])),
+                              onDeleteSelected: (entries) =>
+                                  _perform(() => _deleteRemote(entries)),
+                              onScheduleChanged: _updateSchedule,
+                              onAutoSyncChanged: _updateAutoSync,
+                            )
+                          : Wrap(
+                              spacing: AppSpacing.md,
+                              runSpacing: AppSpacing.md,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: _busy || _selected.isEmpty
+                                      ? null
+                                      : () => _perform(
+                                          () => _export(remote: false),
+                                        ),
+                                  icon: const Icon(Icons.save_alt_rounded),
+                                  label: Text(l10n.backupSaveLocal),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _perform(_importLocal),
+                                  icon: const Icon(Icons.file_open_outlined),
+                                  label: Text(l10n.backupImportLocal),
+                                ),
+                              ],
                             );
-                            if (await _decodeAndRestore(bytes)) {
-                              await _settings.recordLastSyncedFileName(
-                                entry.name,
-                              );
-                            }
-                          }),
-                          onDelete: (entry) =>
-                              _perform(() => _deleteRemote([entry])),
-                          onDeleteSelected: (entries) =>
-                              _perform(() => _deleteRemote(entries)),
-                          onScheduleChanged: _updateSchedule,
-                          onAutoSyncChanged: _updateAutoSync,
-                        ),
-                        const SizedBox(height: AppSpacing.xxl),
-                        contentControls,
-                      ] else ...[
-                        Wrap(
-                          spacing: AppSpacing.md,
-                          runSpacing: AppSpacing.md,
+
+                      if (isWide) {
+                        return ListView(
+                          padding: const EdgeInsets.fromLTRB(
+                            AppSpacing.xl,
+                            AppSpacing.md,
+                            AppSpacing.xl,
+                            AppSpacing.xxl,
+                          ),
                           children: [
-                            FilledButton.icon(
-                              onPressed: _busy || _selected.isEmpty
-                                  ? null
-                                  : () =>
-                                        _perform(() => _export(remote: false)),
-                              icon: const Icon(Icons.save_alt_rounded),
-                              label: Text(l10n.backupSaveLocal),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _perform(_importLocal),
-                              icon: const Icon(Icons.file_open_outlined),
-                              label: Text(l10n.backupImportLocal),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 11, child: primaryPanel),
+                                const SizedBox(width: AppSpacing.xl),
+                                Expanded(flex: 9, child: contentControls),
+                              ],
                             ),
                           ],
-                        ),
-                        const SizedBox(height: AppSpacing.xxl),
-                        contentControls,
-                      ],
-                      const SizedBox(height: AppSpacing.xxl),
-                    ],
+                        );
+                      }
+
+                      return ListView(
+                        padding: const EdgeInsets.all(AppSpacing.xl),
+                        children: [
+                          primaryPanel,
+                          const SizedBox(height: AppSpacing.xxl),
+                          contentControls,
+                          const SizedBox(height: AppSpacing.xxl),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),

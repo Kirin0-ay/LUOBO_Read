@@ -15,6 +15,7 @@ import 'package:system_fonts/system_fonts.dart';
 import 'api/copy_settings_auto_updater.dart';
 import 'backup/backup_auto_sync.dart';
 import 'l10n/app_localizations.dart';
+import 'models/app_theme_option.dart';
 import 'models/theme_settings.dart';
 import 'models/user_manager.dart';
 import 'pages/backup/backup_labels.dart';
@@ -26,9 +27,10 @@ import 'repositories/epub_library.dart';
 import 'repositories/novel_bookshelf_repository.dart';
 import 'routing/app_router.dart';
 import 'sources/custom_source_store.dart';
-import 'theme/app_radius.dart';
 import 'theme/app_typography.dart';
+import 'theme/first_light_dark_theme.dart';
 import 'theme/light_manga_theme.dart';
+import 'theme/liquid_glass_tokens.dart';
 import 'utils/app_logger.dart';
 import 'utils/app_platform.dart';
 import 'utils/app_storage.dart';
@@ -52,6 +54,7 @@ import 'widgets/backup_recovery_app.dart';
 import 'widgets/chapter_list_action_style.dart';
 import 'widgets/desktop_back_wrapper.dart';
 import 'widgets/startup_failure_app.dart';
+import 'widgets/studio_motion.dart';
 
 bool get isDesktop =>
     !kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux);
@@ -277,7 +280,7 @@ Future<void> _bootstrap() async {
   runApp(const ProviderScope(child: KiraApp()));
 }
 
-/// 允许鼠标拖拽触发滚动和下拉刷新（桌面端适配）
+/// 允许鼠标拖拽触发滚动和下拉刷新（桌面端适配），并隐藏桌面默认外挂滚动条。
 class _AppScrollBehavior extends MaterialScrollBehavior {
   @override
   Set<PointerDeviceKind> get dragDevices => {
@@ -285,6 +288,13 @@ class _AppScrollBehavior extends MaterialScrollBehavior {
     PointerDeviceKind.mouse,
     PointerDeviceKind.trackpad,
   };
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
 }
 
 class KiraApp extends ConsumerStatefulWidget {
@@ -347,28 +357,118 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
   }
 
   CardThemeData _cardTheme(ColorScheme cs) {
-    final isLight = cs.brightness == Brightness.light;
-    // AMOLED 模式 surface 被压为纯黑，保持原有“无描边”表现。
-    final isAmoled =
-        cs.brightness == Brightness.dark &&
-        cs.surface == const Color(0xFF000000);
+    final isDark = cs.brightness == Brightness.dark;
     return CardThemeData(
       clipBehavior: Clip.hardEdge,
       shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.lgR,
-        side: isLight
-            ? BorderSide(color: cs.outlineVariant)
-            : isAmoled
-            ? BorderSide.none
-            : BorderSide(
-                color: cs.outlineVariant.withValues(alpha: 0.6),
-                width: 0.8,
-              ),
+        borderRadius: BorderRadius.circular(LiquidGlassTokens.radiusLg),
+        side: BorderSide(
+          color: isDark
+              ? LiquidGlassTokens.cardSubtleBorder
+              : LiquidGlassTokens.lightCardSubtleBorder,
+          width: 0.65,
+        ),
       ),
-      elevation: _user.theme.cardShadowElevation,
+      elevation: 0,
       surfaceTintColor: Colors.transparent,
-      // 与全应用卡片色统一（SettingTileGroup 等同款）；显式指定颜色的卡片不受影响。
-      color: cs.surfaceBright,
+      color: isDark
+          ? LiquidGlassTokens.darkInsetCard
+          : LiquidGlassTokens.lightInsetCard,
+    );
+  }
+
+  TextTheme _buildAuthKitTextTheme(ColorScheme cs, String? fontFamily) {
+    // 现代流媒体画廊排版：醒目清晰的 w700/w600 标题 + 舒展的 w400/w500 正文与标签。
+    final base = (cs.brightness == Brightness.dark
+            ? Typography.material2021().white
+            : Typography.material2021().black)
+        .apply(
+          fontFamily: fontFamily,
+          bodyColor: cs.onSurface,
+          displayColor: cs.onSurface,
+        );
+    return base.copyWith(
+      displayLarge: base.displayLarge?.copyWith(
+        fontSize: 44,
+        fontWeight: FontWeight.w700,
+        height: 1.10,
+        letterSpacing: -0.88,
+      ),
+      displayMedium: base.displayMedium?.copyWith(
+        fontSize: 36,
+        fontWeight: FontWeight.w700,
+        height: 1.14,
+        letterSpacing: -0.72,
+      ),
+      displaySmall: base.displaySmall?.copyWith(
+        fontSize: 30,
+        fontWeight: FontWeight.w700,
+        height: 1.16,
+        letterSpacing: -0.56,
+      ),
+      headlineLarge: base.headlineLarge?.copyWith(
+        fontSize: 28,
+        fontWeight: FontWeight.w700,
+        height: 1.18,
+        letterSpacing: -0.50,
+      ),
+      headlineMedium: base.headlineMedium?.copyWith(
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        height: 1.22,
+        letterSpacing: -0.40,
+      ),
+      headlineSmall: base.headlineSmall?.copyWith(
+        fontSize: 20,
+        fontWeight: FontWeight.w700,
+        height: 1.26,
+        letterSpacing: -0.30,
+      ),
+      titleLarge: base.titleLarge?.copyWith(
+        fontSize: 19,
+        fontWeight: FontWeight.w600,
+        height: 1.32,
+        letterSpacing: -0.20,
+      ),
+      titleMedium: base.titleMedium?.copyWith(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w600,
+        height: 1.4,
+        letterSpacing: -0.10,
+      ),
+      titleSmall: base.titleSmall?.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        height: 1.4,
+      ),
+      bodyLarge: base.bodyLarge?.copyWith(
+        fontSize: 15.5,
+        fontWeight: FontWeight.w400,
+        height: 1.5,
+      ),
+      bodyMedium: base.bodyMedium?.copyWith(
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+        height: 1.5,
+      ),
+      bodySmall: base.bodySmall?.copyWith(
+        fontSize: 12.5,
+        fontWeight: FontWeight.w400,
+        height: 1.45,
+      ),
+      labelLarge: base.labelLarge?.copyWith(
+        fontSize: 13.5,
+        fontWeight: FontWeight.w600,
+      ),
+      labelMedium: base.labelMedium?.copyWith(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+      ),
+      labelSmall: base.labelSmall?.copyWith(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        height: 1.4,
+      ),
     );
   }
 
@@ -574,6 +674,7 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       unawaited(_checkSharedLinkClipboard());
       unawaited(UpscaleService.handleAppResumed());
       unawaited(RemoteLibraryEndpoints.refresh());
+      unawaited(DeviceSyncService().onAppResumed());
     }
   }
 
@@ -663,9 +764,15 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       );
     }
 
-    // 浅色模式采用暖米白漫画纸配色；主色仍跟随主题色设置。
+    final isDefaultPalette =
+        !useDynamicColor && _user.theme.themeColor == defaultThemeOptionId;
+
+    // 浅色模式采用 Pearl 珍珠雾粉紫配色；非默认主题色时保留用户所选强调色。
     if (brightness == Brightness.light) {
-      colorScheme = LightMangaTheme.apply(colorScheme);
+      colorScheme = LightMangaTheme.apply(
+        colorScheme,
+        applyPaletteAccents: isDefaultPalette,
+      );
     }
 
     // AMOLED 纯黑模式：暗色下把背景/表面压到纯黑，省电且无拖影。
@@ -680,21 +787,22 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       );
     }
 
-    // 深色分层：AMOLED 维持原有纯黑与 surfaceBright 收敛；非 AMOLED 采用
-    // Midnight ACG 冷夜深蓝表面色阶（主色仍跟随动态取色 / 主题种子色）。
+    // 深色模式采用 First Light 深空蓝星光配色；经 softenDarkColorScheme 保留
+    // #E8EAE5 星光色相并收敛暗光前景色阶，AMOLED 维持纯黑底色。
     if (brightness == Brightness.dark) {
       if (_user.theme.amoledDark) {
         colorScheme = AppTypography.softenDarkColorScheme(
-          colorScheme.copyWith(surfaceBright: colorScheme.surfaceContainerHigh),
+          FirstLightDarkTheme.apply(
+            colorScheme.copyWith(surfaceBright: colorScheme.surfaceContainerHigh),
+            applyPaletteAccents: isDefaultPalette,
+            amoled: true,
+          ),
         );
       } else {
         colorScheme = AppTypography.softenDarkColorScheme(
-          colorScheme.copyWith(
-            surface: const Color(0xFF0F131E),
-            surfaceBright: const Color(0xFF171C2B),
-            surfaceContainer: const Color(0xFF141927),
-            surfaceContainerHigh: const Color(0xFF1D2438),
-            outlineVariant: const Color(0xFF273047),
+          FirstLightDarkTheme.apply(
+            colorScheme,
+            applyPaletteAccents: isDefaultPalette,
           ),
         );
       }
@@ -724,24 +832,144 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
             : controlOutlineColor(colorScheme),
       ),
     );
+    final textTheme = _buildAuthKitTextTheme(colorScheme, resolvedFont);
+    final isDark = brightness == Brightness.dark;
     return ThemeData(
       colorScheme: colorScheme,
       useMaterial3: true,
       scaffoldBackgroundColor: pageColor,
-      iconTheme: brightness == Brightness.dark
-          ? IconThemeData(color: colorScheme.onSurface)
-          : null,
+      textTheme: textTheme,
+      iconTheme: IconThemeData(color: colorScheme.onSurface),
       appBarTheme: AppBarTheme(
-        backgroundColor: pageColor,
+        backgroundColor: isDark
+            ? const Color(0xCC0A0C12)
+            : Colors.white.withValues(alpha: 0.74),
+        foregroundColor: colorScheme.onSurface,
         scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
+        titleTextStyle: textTheme.titleLarge,
       ),
       cardTheme: _cardTheme(colorScheme),
+      dividerTheme: DividerThemeData(
+        color: isDark
+            ? LiquidGlassTokens.hairlineDivider
+            : LiquidGlassTokens.lightHairlineDivider,
+        thickness: 0.5,
+        space: 0.5,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: isDark
+              ? colorScheme.primary.withValues(alpha: 0.90)
+              : colorScheme.primary,
+          foregroundColor: Colors.white,
+          shape: const StadiumBorder(
+            side: BorderSide(color: Color(0x40FFFFFF), width: 0.75),
+          ),
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+          textStyle: textTheme.labelLarge,
+        ),
+      ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: ButtonStyle(side: controlSide),
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (isDark) {
+              if (states.contains(WidgetState.pressed)) {
+                return Colors.white.withValues(
+                  alpha: LiquidGlassTokens.secondaryGlassPressed,
+                );
+              }
+              if (states.contains(WidgetState.hovered)) {
+                return Colors.white.withValues(
+                  alpha: LiquidGlassTokens.secondaryGlassHover,
+                );
+              }
+              return Colors.white.withValues(
+                alpha: LiquidGlassTokens.secondaryGlassRest,
+              );
+            }
+            return states.contains(WidgetState.hovered)
+                ? Colors.white.withValues(alpha: 0.86)
+                : Colors.white.withValues(alpha: 0.64);
+          }),
+          foregroundColor: WidgetStatePropertyAll(colorScheme.onSurface),
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          side: WidgetStatePropertyAll(
+            BorderSide(
+              color: isDark
+                  ? const Color(0x28FFFFFF)
+                  : LiquidGlassTokens.lightCardSubtleBorder,
+              width: 0.75,
+            ),
+          ),
+          padding: const WidgetStatePropertyAll(
+            EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          ),
+          textStyle: WidgetStatePropertyAll(textTheme.labelLarge),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: colorScheme.onSurface,
+          shape: const StadiumBorder(),
+          textStyle: textTheme.labelLarge,
+        ),
       ),
       segmentedButtonTheme: SegmentedButtonThemeData(
-        style: ButtonStyle(side: controlSide),
+        style: ButtonStyle(
+          shape: const WidgetStatePropertyAll(StadiumBorder()),
+          side: controlSide,
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        side: BorderSide(
+          color: isDark
+              ? LiquidGlassTokens.cardSubtleBorder
+              : LiquidGlassTokens.lightCardSubtleBorder,
+          width: 0.65,
+        ),
+        backgroundColor: isDark
+            ? LiquidGlassTokens.darkStatusPill
+            : Colors.white.withValues(alpha: 0.68),
+        selectedColor: isDark
+            ? colorScheme.primary.withValues(alpha: 0.24)
+            : colorScheme.primaryContainer,
+        labelStyle: textTheme.labelMedium,
+        elevation: 0,
+        pressElevation: 0,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: isDark
+            ? LiquidGlassTokens.darkInputField
+            : LiquidGlassTokens.lightInputField,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(LiquidGlassTokens.radiusMd),
+          borderSide: BorderSide(
+            color: isDark
+                ? LiquidGlassTokens.cardSubtleBorder
+                : LiquidGlassTokens.lightCardSubtleBorder,
+            width: 0.75,
+          ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(LiquidGlassTokens.radiusMd),
+          borderSide: BorderSide(
+            color: isDark
+                ? LiquidGlassTokens.cardSubtleBorder
+                : LiquidGlassTokens.lightCardSubtleBorder,
+            width: 0.75,
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(LiquidGlassTokens.radiusMd),
+          borderSide: BorderSide(
+            color: isDark ? LiquidGlassTokens.focusRing : colorScheme.primary,
+            width: 1.0,
+          ),
+        ),
       ),
       searchBarTheme: SearchBarThemeData(
         constraints: const BoxConstraints(
@@ -749,27 +977,84 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
           maxWidth: 800,
           minHeight: kMinInteractiveDimension,
         ),
+        backgroundColor: WidgetStatePropertyAll(
+          isDark
+              ? LiquidGlassTokens.darkInputField
+              : LiquidGlassTokens.lightInputField,
+        ),
         elevation: const WidgetStatePropertyAll(0),
+        shape: const WidgetStatePropertyAll(StadiumBorder()),
         side: WidgetStatePropertyAll(
-          BorderSide(color: colorScheme.outline.withValues(alpha: 0.5)),
+          BorderSide(
+            color: isDark
+                ? const Color(0x24FFFFFF)
+                : LiquidGlassTokens.lightCardSubtleBorder,
+            width: 0.75,
+          ),
         ),
       ),
-      // 组件级圆角阶梯：卡片 lg(16) / 对话框与弹层 xl(20)。弹层外观统一由
-      // AppSheet / showAppSheet 承载，这里兜底所有直接用系统组件的调用点。
+      // Liquid Glass + LiquidUI 弹窗、菜单与底部抽屉：连续超椭圆平滑圆角（34px / 28px）+ 顶部高光细描边
       dialogTheme: DialogThemeData(
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.xlR),
+        backgroundColor: isDark
+            ? const Color(0xE814161F)
+            : Colors.white.withValues(alpha: 0.92),
+        surfaceTintColor: Colors.transparent,
+        shape: LiquidGlassTokens.continuousShape(
+          LiquidGlassTokens.radiusDialog,
+          side: BorderSide(
+            color: isDark
+                ? const Color(0x30FFFFFF)
+                : LiquidGlassTokens.lightCardSubtleBorder,
+            width: 0.85,
+          ),
+        ),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
-        constraints: BoxConstraints(maxWidth: AppSheet.maxWidth),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      popupMenuTheme: PopupMenuThemeData(
+        color: isDark
+            ? const Color(0xEB161822)
+            : Colors.white.withValues(alpha: 0.92),
+        surfaceTintColor: Colors.transparent,
+        elevation: 10,
+        shape: LiquidGlassTokens.continuousShape(
+          LiquidGlassTokens.radiusMenu,
+          side: BorderSide(
+            color: isDark
+                ? const Color(0x2EFFFFFF)
+                : LiquidGlassTokens.lightCardSubtleBorder,
+            width: 0.8,
+          ),
+        ),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: isDark
+            ? const Color(0xE814161F)
+            : Colors.white.withValues(alpha: 0.92),
+        surfaceTintColor: Colors.transparent,
+        constraints: const BoxConstraints(maxWidth: AppSheet.maxWidth),
+        shape: LiquidGlassTokens.continuousTopShape(
+          LiquidGlassTokens.radiusSheet,
+          side: const BorderSide(color: Color(0x28FFFFFF), width: 0.85),
         ),
         clipBehavior: Clip.antiAlias,
       ),
-      // SnackBar 与自定义 Toast 同为“悬浮圆角条”观感，避免两套通知皮。
+      // SnackBar 与自定义 Toast 同为“清透悬浮胶囊条”观感。
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: AppRadius.mdR),
+        backgroundColor: isDark
+            ? const Color(0xE6141824)
+            : const Color(0xEB0F172A),
+        shape: const StadiumBorder(
+          side: BorderSide(color: Color(0x2EFFFFFF), width: 0.75),
+        ),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: StudioPageTransitionsBuilder(),
+          TargetPlatform.iOS: StudioPageTransitionsBuilder(),
+          TargetPlatform.windows: StudioPageTransitionsBuilder(),
+          TargetPlatform.macOS: StudioPageTransitionsBuilder(),
+          TargetPlatform.linux: StudioPageTransitionsBuilder(),
+        },
       ),
       fontFamily: resolvedFont,
     );
@@ -812,6 +1097,7 @@ class _KiraAppState extends ConsumerState<KiraApp> with WidgetsBindingObserver {
       theme: _buildTheme(Brightness.light, _dynamicPalettes),
       darkTheme: _buildTheme(Brightness.dark, _dynamicPalettes),
       themeMode: _user.themeMode,
+      themeAnimationDuration: Duration.zero,
       routerConfig: _router,
       scaffoldMessengerKey: _messengerKey,
       locale: _user.locale.isEmpty ? null : _parseLocale(_user.locale),

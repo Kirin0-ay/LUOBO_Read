@@ -37,6 +37,7 @@ import 'chapter_comments/comment_paging.dart';
 import 'chapter_comments/comment_scroll_behavior.dart';
 import 'chapter_comments/comment_toolbar.dart';
 
+import '../widgets/liquid_ui_controls.dart';
 part 'chapter_comments/ai_summary.dart';
 part 'chapter_comments/comment_actions.dart';
 part 'chapter_comments/comment_body.dart';

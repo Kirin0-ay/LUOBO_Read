@@ -18,6 +18,7 @@ import '../utils/toast.dart';
 import '../widgets/app_sheet.dart';
 import '../widgets/settings_section.dart';
 
+import '../widgets/liquid_ui_controls.dart';
 class NoticeCenterPage extends StatefulWidget {
   const NoticeCenterPage({super.key, RemoteNoticeService? service})
     : _service = service;
@@ -182,7 +183,7 @@ class _NoticeCenterPageState extends State<NoticeCenterPage> {
             padding: const EdgeInsets.all(AppSpacing.lg),
             child: SettingsSection(
               key: const ValueKey('notice-settings-card'),
-              child: SwitchListTile(
+              child: LiquidGlassSwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: const Icon(Icons.notifications_outlined),
                 title: Text(l10n.remoteNoticeTitle),

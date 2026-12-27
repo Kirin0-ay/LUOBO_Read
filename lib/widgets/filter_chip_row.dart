@@ -7,6 +7,8 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
+import '../theme/liquid_glass_tokens.dart';
+import 'liquid_ui_controls.dart';
 
 part 'filter_chip_row_parts/justified_tag_wrap.dart';
 
@@ -49,38 +51,65 @@ class FilterChipRow extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
 
-    final labelPainter = TextPainter(
-      text: TextSpan(text: '字', style: tt.labelLarge),
-      textScaler: MediaQuery.textScalerOf(context),
-      textDirection: Directionality.of(context),
-      maxLines: 1,
-    )..layout();
-    // 38 为 shrinkWrap 下 labelLarge 文字的默认 chip 高；大字号时按文字高跟踪。
-    final rowHeight = math.max(38.0, labelPainter.height + AppSpacing.lg);
-    labelPainter.dispose();
-
+    final isDark = cs.brightness == Brightness.dark;
     final chips = SizedBox(
-      height: rowHeight,
+      height: 34,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.zero,
         itemCount: options.length,
-        separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.sm),
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (_, i) {
           final option = options[i];
-          final fg = option.selected
-              ? cs.onSecondaryContainer
-              : cs.onSurfaceVariant;
-          return FilterChip(
-            avatar: option.icon == null
-                ? null
-                : Icon(option.icon, size: AppIconSize.sm, color: fg),
-            label: Text(option.label),
-            selected: option.selected,
-            showCheckmark: false,
-            labelStyle: tt.labelLarge?.copyWith(color: fg),
-            onSelected: (_) => onTap(option),
-            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          final selected = option.selected;
+          final fg = selected
+              ? cs.primary
+              : (isDark
+                    ? LiquidGlassTokens.darkInkPrimary.withValues(alpha: 0.78)
+                    : cs.onSurfaceVariant);
+          final glowShadows = selected && isDark
+              ? [
+                  Shadow(
+                    color: cs.primary.withValues(alpha: 0.50),
+                    blurRadius: 10,
+                  ),
+                ]
+              : null;
+          return LiquidGlassButton(
+            onPressed: () => onTap(option),
+            selected: selected,
+            foregroundColor: fg,
+            highlightBorderColor: selected
+                ? (isDark
+                      ? Colors.white.withValues(alpha: 0.24)
+                      : cs.primary.withValues(alpha: 0.42))
+                : null,
+            minHeight: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+            pressedScale: 1.06,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (option.icon != null) ...[
+                  Icon(
+                    option.icon,
+                    size: 14,
+                    color: fg,
+                    shadows: glowShadows,
+                  ),
+                  const SizedBox(width: 5),
+                ],
+                Text(
+                  option.label,
+                  style: tt.labelMedium?.copyWith(
+                    fontSize: 12.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                    color: fg,
+                    shadows: glowShadows,
+                  ),
+                ),
+              ],
+            ),
           );
         },
       ),
@@ -110,7 +139,7 @@ TextButton filterRowButton({
   style: TextButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
 );
 
-/// 标签区的展开/收起按钮，沿用筛选 chip 的边框、圆角与紧凑高度。
+/// 标签区的展开/收起按钮，采用通透液态玻璃胶囊样式与筛选行保持一致。
 class FilterTagsToggleButton extends StatelessWidget {
   final bool expanded;
   final VoidCallback onPressed;
@@ -124,25 +153,40 @@ class FilterTagsToggleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    return ActionChip(
-      avatar: Icon(
-        expanded ? Icons.expand_less : Icons.expand_more,
-        size: AppIconSize.lg,
-        color: theme.colorScheme.primary,
-      ),
-      label: Text(expanded ? l10n.tagsCollapseAll : l10n.tagsExpandAll),
-      labelStyle: theme.textTheme.labelLarge?.copyWith(
-        color: theme.colorScheme.primary,
-      ),
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return LiquidGlassButton(
       onPressed: onPressed,
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      selected: expanded,
+      tint: expanded ? cs.primary : null,
+      foregroundColor: cs.primary,
+      minHeight: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+      pressedScale: 1.06,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            expanded ? Icons.expand_less : Icons.expand_more,
+            size: AppIconSize.lg,
+            color: cs.primary,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            expanded ? l10n.tagsCollapseAll : l10n.tagsExpandAll,
+            style: tt.labelMedium?.copyWith(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: cs.primary,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-/// 行尾「重置」按钮：与未选中筛选 chip 同款（边框 + 透明底 + onSurfaceVariant），
-/// 视觉上融入 chip 行，而非无边框的文字按钮。
+/// 行尾「重置」按钮：采用与筛选行一致的通透液态玻璃胶囊样式。
 class FilterRowResetButton extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -159,15 +203,31 @@ class FilterRowResetButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    return FilterChip(
-      avatar: Icon(icon, size: AppIconSize.sm, color: cs.onSurfaceVariant),
-      label: Text(
-        label,
-        style: tt.labelLarge?.copyWith(color: cs.onSurfaceVariant),
+    final isDark = cs.brightness == Brightness.dark;
+    final fg = isDark
+        ? LiquidGlassTokens.darkInkPrimary.withValues(alpha: 0.82)
+        : cs.onSurfaceVariant;
+    return LiquidGlassButton(
+      onPressed: onPressed,
+      foregroundColor: fg,
+      minHeight: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+      pressedScale: 1.06,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: AppIconSize.sm, color: fg),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: tt.labelMedium?.copyWith(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: fg,
+            ),
+          ),
+        ],
       ),
-      showCheckmark: false,
-      onSelected: (_) => onPressed(),
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
   }
 }
@@ -216,45 +276,79 @@ class AllTagsGrid extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final isDark = cs.brightness == Brightness.dark;
 
-    FilterChip chip({
-      required Widget label,
+    Widget chip({
+      required String name,
+      String? countText,
       required bool selected,
       required VoidCallback onSelected,
-    }) => FilterChip(
-      // label 撑开后，chip 的可见边框与点击区域才会一起填满分配的宽度。
-      label: Center(heightFactor: 1, child: label),
-      selected: selected,
-      showCheckmark: false,
-      onSelected: (_) => onSelected(),
-      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    );
+    }) {
+      final fg = selected
+          ? cs.primary
+          : (isDark
+                ? LiquidGlassTokens.darkInkPrimary.withValues(alpha: 0.86)
+                : cs.onSurface);
+      final countColor = selected
+          ? cs.primary.withValues(alpha: 0.78)
+          : cs.onSurfaceVariant.withValues(alpha: 0.72);
+      final glowShadows = selected && isDark
+          ? [
+              Shadow(
+                color: cs.primary.withValues(alpha: 0.50),
+                blurRadius: 10,
+              ),
+            ]
+          : null;
+      return LiquidGlassButton(
+        onPressed: onSelected,
+        selected: selected,
+        foregroundColor: fg,
+        highlightBorderColor: selected
+            ? (isDark
+                  ? Colors.white.withValues(alpha: 0.24)
+                  : cs.primary.withValues(alpha: 0.42))
+            : null,
+        minHeight: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
+        pressedScale: 1.05,
+        child: Text.rich(
+          TextSpan(
+            text: name,
+            style: tt.labelMedium?.copyWith(
+              fontSize: 12.5,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+              color: fg,
+              shadows: glowShadows,
+            ),
+            children: [
+              if (countText != null)
+                TextSpan(
+                  text: ' $countText',
+                  style: tt.bodySmall?.copyWith(
+                    fontSize: 11.5,
+                    color: countColor,
+                  ),
+                ),
+            ],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
 
     return _JustifiedTagWrap(
       children: [
         chip(
-          label: Text(l10n.searchFilterAll),
+          name: l10n.searchFilterAll,
           selected: selectedTag == null,
           onSelected: () => onSelected(null),
         ),
         for (final t in tags)
           chip(
-            // 数字作为次级信息内联在名字后：小一号 + 降透明度，
-            // 避免 4~5 位长数字喧宾夺主。
-            label: Text.rich(
-              TextSpan(
-                text: t.name,
-                children: [
-                  if (t.count > 0)
-                    TextSpan(
-                      text: ' ${_formatCount(l10n, t.count)}',
-                      style: tt.bodySmall?.copyWith(
-                        color: cs.onSurfaceVariant.withValues(alpha: 0.7),
-                      ),
-                    ),
-                ],
-              ),
-            ),
+            name: t.name,
+            countText: t.count > 0 ? _formatCount(l10n, t.count) : null,
             selected: selectedTag == t.pathWord,
             onSelected: () => onSelected(t.pathWord),
           ),

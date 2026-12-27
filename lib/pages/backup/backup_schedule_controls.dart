@@ -8,6 +8,7 @@ import '../../theme/app_status_colors.dart';
 import '../../widgets/setting_tile_group.dart';
 import 'backup_labels.dart';
 
+import '../../widgets/liquid_ui_controls.dart';
 /// 定时备份开关与间隔设置。前置条件不满足时不允许开启（已开启的仍可关闭），
 /// [hint] 用于说明不可开启或当前跳过执行的原因。
 class BackupScheduleControls extends StatefulWidget {
@@ -65,7 +66,7 @@ class _BackupScheduleControlsState extends State<BackupScheduleControls> {
     final warningColor = AppStatusColors.warning(Theme.of(context).colorScheme);
     return SettingTileGroup(
       children: [
-        SwitchListTile(
+        LiquidGlassSwitchListTile(
           title: Text(l10n.backupSchedule),
           // 无原因时不显示，避免常驻说明文案。
           subtitle: widget.hint == null

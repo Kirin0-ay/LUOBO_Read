@@ -5,13 +5,17 @@ class _DoublePageLayoutKey {
   const _DoublePageLayoutKey({
     required this.pageCounts,
     required this.coverAlone,
+    required this.chapterCoverAlones,
     required this.widePages,
+    required this.soloPages,
     required this.anchor,
   });
 
   final List<int> pageCounts;
   final bool coverAlone;
+  final Map<int, bool> chapterCoverAlones;
   final Set<(int, int)> widePages;
+  final Set<(int, int)> soloPages;
   final DoublePageAnchor? anchor;
 
   @override
@@ -21,14 +25,20 @@ class _DoublePageLayoutKey {
         other.coverAlone == coverAlone &&
         other.anchor == anchor &&
         listEquals(other.pageCounts, pageCounts) &&
-        setEquals(other.widePages, widePages);
+        mapEquals(other.chapterCoverAlones, chapterCoverAlones) &&
+        setEquals(other.widePages, widePages) &&
+        setEquals(other.soloPages, soloPages);
   }
 
   @override
   int get hashCode => Object.hash(
     Object.hashAll(pageCounts),
     coverAlone,
+    Object.hashAllUnordered(
+      chapterCoverAlones.entries.map((e) => Object.hash(e.key, e.value)),
+    ),
     Object.hashAllUnordered(widePages),
+    Object.hashAllUnordered(soloPages),
     anchor,
   );
 }
@@ -55,14 +65,287 @@ extension _ReaderDoublePage on _ReaderPageState {
   ///
   /// 链会在连续阅读中追加/裁剪章节；图片真实尺寸是异步解析的，解析出新的
   /// 大图会让分组变化，因此全部纳入缓存键精确比较。
+  bool get _defaultCoverAloneForMode {
+    switch (_user.readerDoublePageCoverMode) {
+      case DoublePageCoverMode.always:
+      case DoublePageCoverMode.auto:
+        return true;
+      case DoublePageCoverMode.never:
+        return false;
+    }
+  }
+
+  Map<int, bool> _chapterCoverAloneOverrides() {
+    if (_user.readerDoublePageCoverMode != DoublePageCoverMode.auto) {
+      return const {};
+    }
+    final result = <int, bool>{};
+    for (var ci = 0; ci < _chain.length; ci++) {
+      final chapter = _chain[ci];
+      final segMap = _chapterAutoSegmentFirstAlone[chapter.uuid];
+      if (segMap == null || segMap.isEmpty) continue;
+      final segments = DoublePageAutoAlign.pairableSegments(
+        pageCount: chapter.contents.length,
+        widePageIndices: _wideIndicesForChapter(chapter),
+      );
+      if (segments.isEmpty) continue;
+      final firstSegDecision = segMap[segments.first.start];
+      if (firstSegDecision != null) {
+        result[ci] = firstSegDecision;
+      }
+    }
+    return result;
+  }
+
+  Set<(int, int)> _autoSoloPages() {
+    if (_user.readerDoublePageCoverMode != DoublePageCoverMode.auto) {
+      return const {};
+    }
+    final result = <(int, int)>{};
+    for (var ci = 0; ci < _chain.length; ci++) {
+      final segMap = _chapterAutoSegmentFirstAlone[_chain[ci].uuid];
+      if (segMap == null || segMap.isEmpty) continue;
+      for (final entry in segMap.entries) {
+        if (entry.value) {
+          result.add((ci, entry.key));
+        }
+      }
+    }
+    return result;
+  }
+
+  bool _shouldSampleDoublePageEdge(String source) {
+    if (!_isDoublePageMode ||
+        _user.readerDoublePageCoverMode != DoublePageCoverMode.auto) {
+      return false;
+    }
+    if (_doublePageEdgeSamples.containsKey(source) ||
+        _doublePageSamplePending.contains(source)) {
+      return false;
+    }
+    for (final chapter in _chain) {
+      final limit = math.min(
+        chapter.contents.length,
+        DoublePageAutoAlign.maxSamplePages,
+      );
+      var pageIdx = -1;
+      for (var i = 0; i < limit; i++) {
+        if (chapter.contents[i] == source) {
+          pageIdx = i;
+          break;
+        }
+      }
+      if (pageIdx < 0) continue;
+      final wideIndices = _wideIndicesForChapter(chapter);
+      if (wideIndices.contains(pageIdx)) continue;
+      final segments = DoublePageAutoAlign.pairableSegments(
+        pageCount: chapter.contents.length,
+        widePageIndices: wideIndices,
+      );
+      final segMap = _chapterAutoSegmentFirstAlone[chapter.uuid];
+      for (final seg in segments) {
+        if (pageIdx >= seg.start && pageIdx < seg.end) {
+          // 仅当该页所属段落尚未高置信锁定时继续采样。
+          if (segMap == null || !segMap.containsKey(seg.start)) {
+            return true;
+          }
+          break;
+        }
+      }
+    }
+    return false;
+  }
+
+  void _sampleDoublePageEdgeFromImage(ui.Image image, String source) {
+    if (!_shouldSampleDoublePageEdge(source)) return;
+    _doublePageSamplePending.add(source);
+    final cloned = image.clone();
+    final naturalW = cloned.width;
+    final naturalH = cloned.height;
+    unawaited(
+      _extractEdgeSampleAndEvaluate(cloned, source, naturalW, naturalH),
+    );
+  }
+
+  Future<void> _extractEdgeSampleAndEvaluate(
+    ui.Image cloned,
+    String source,
+    int naturalW,
+    int naturalH,
+  ) async {
+    const sampleW = 96;
+    const sampleH = 128;
+    ui.Picture? picture;
+    ui.Image? small;
+    try {
+      final recorder = ui.PictureRecorder();
+      final canvas = Canvas(recorder);
+      canvas.drawImageRect(
+        cloned,
+        Rect.fromLTWH(0, 0, naturalW.toDouble(), naturalH.toDouble()),
+        Rect.fromLTWH(0, 0, sampleW.toDouble(), sampleH.toDouble()),
+        Paint()..filterQuality = FilterQuality.low,
+      );
+      picture = recorder.endRecording();
+      small = await picture.toImage(sampleW, sampleH);
+      final byteData = await small.toByteData();
+      if (!mounted || byteData == null) return;
+      final sample = DoublePageEdgeSample.fromRgba(
+        byteData.buffer.asUint8List(
+          byteData.offsetInBytes,
+          byteData.lengthInBytes,
+        ),
+        sampleW,
+        sampleH,
+        naturalWidth: naturalW,
+        naturalHeight: naturalH,
+      );
+      _doublePageEdgeSamples[source] = sample;
+      _evaluateDoublePageAutoAlignForSource(source);
+    } catch (_) {
+      // 采样失败静默忽略，不影响正常阅读。
+    } finally {
+      _doublePageSamplePending.remove(source);
+      small?.dispose();
+      picture?.dispose();
+      cloned.dispose();
+    }
+  }
+
+  Set<int> _wideIndicesForChapter(ChapterDetail chapter) {
+    if (_wideImageSources.isEmpty) return const {};
+    final indices = <int>{};
+    for (var i = 0; i < chapter.contents.length; i++) {
+      if (_wideImageSources.contains(chapter.contents[i])) {
+        indices.add(i);
+      }
+    }
+    return indices;
+  }
+
+  void _onWideImageSetChangedForSource(String source) {
+    var invalidated = false;
+    for (final chapter in _chain) {
+      if (chapter.contents.contains(source)) {
+        _chapterAutoSegmentFirstAlone.remove(chapter.uuid);
+        invalidated = true;
+      }
+    }
+    if (invalidated) {
+      _recheckLoadedChaptersAutoAlign();
+    }
+  }
+
+  void _evaluateDoublePageAutoAlignForSource(String source) {
+    if (!_isDoublePageMode ||
+        _user.readerDoublePageCoverMode != DoublePageCoverMode.auto) {
+      return;
+    }
+    var changed = false;
+    for (final chapter in _chain) {
+      final limit = math.min(
+        chapter.contents.length,
+        DoublePageAutoAlign.maxSamplePages,
+      );
+      var belongs = false;
+      final samples = <int, DoublePageEdgeSample>{};
+      for (var i = 0; i < limit; i++) {
+        final src = chapter.contents[i];
+        if (src == source) belongs = true;
+        final s = _doublePageEdgeSamples[src];
+        if (s != null) samples[i] = s;
+      }
+      if (!belongs) continue;
+      final segResults = DoublePageAutoAlign.evaluateSegments(
+        samples,
+        rtl: _user.readerScrollDirection == 1,
+        pageCount: chapter.contents.length,
+        widePageIndices: _wideIndicesForChapter(chapter),
+        defaultFirstSegmentAlone: _defaultCoverAloneForMode,
+      );
+      if (segResults.isEmpty) continue;
+      final segMap = _chapterAutoSegmentFirstAlone.putIfAbsent(
+        chapter.uuid,
+        () => <int, bool>{},
+      );
+      for (final entry in segResults.entries) {
+        final segStart = entry.key;
+        final res = entry.value;
+        if (!res.decided || segMap.containsKey(segStart)) continue;
+        segMap[segStart] = res.coverAlone;
+        final hadAnchor = _doublePageAnchorChapterUuid == chapter.uuid;
+        if (hadAnchor) {
+          _clearDoublePageAnchor();
+        }
+        changed = true;
+      }
+    }
+    if (changed) {
+      _scheduleSpreadSizeRebuild();
+    }
+  }
+
+  void _recheckLoadedChaptersAutoAlign() {
+    if (!_isDoublePageMode ||
+        _user.readerDoublePageCoverMode != DoublePageCoverMode.auto) {
+      return;
+    }
+    var changed = false;
+    var needsResample = false;
+    for (final chapter in _chain) {
+      final limit = math.min(
+        chapter.contents.length,
+        DoublePageAutoAlign.maxSamplePages,
+      );
+      final samples = <int, DoublePageEdgeSample>{};
+      for (var i = 0; i < limit; i++) {
+        final s = _doublePageEdgeSamples[chapter.contents[i]];
+        if (s != null) samples[i] = s;
+      }
+      final segResults = DoublePageAutoAlign.evaluateSegments(
+        samples,
+        rtl: _user.readerScrollDirection == 1,
+        pageCount: chapter.contents.length,
+        widePageIndices: _wideIndicesForChapter(chapter),
+        defaultFirstSegmentAlone: _defaultCoverAloneForMode,
+      );
+      final segMap = <int, bool>{};
+      for (final entry in segResults.entries) {
+        if (entry.value.decided) {
+          segMap[entry.key] = entry.value.coverAlone;
+        }
+      }
+      if (segMap.isNotEmpty) {
+        _chapterAutoSegmentFirstAlone[chapter.uuid] = segMap;
+        if (_doublePageAnchorChapterUuid == chapter.uuid) {
+          _clearDoublePageAnchor();
+        }
+        changed = true;
+      } else {
+        needsResample = true;
+      }
+    }
+    if (changed) {
+      _scheduleSpreadSizeRebuild();
+    } else if (needsResample && mounted) {
+      // 触发可见跨页重新检查采样（适配已命中尺寸缓存但未采样的页面）。
+      _setState(() {});
+    }
+  }
+
   DoublePageLayout _doublePageLayout() {
     final pageCounts = [for (final chapter in _chain) chapter.contents.length];
     final widePages = _wideSpreadAnchors();
+    final soloPages = _autoSoloPages();
     final anchor = _doublePageAnchor();
+    final defaultCover = _defaultCoverAloneForMode;
+    final chapterCoverAlones = _chapterCoverAloneOverrides();
     final key = _DoublePageLayoutKey(
       pageCounts: pageCounts,
-      coverAlone: _user.readerDoublePageCoverAlone,
+      coverAlone: defaultCover,
+      chapterCoverAlones: chapterCoverAlones,
       widePages: widePages,
+      soloPages: soloPages,
       anchor: anchor,
     );
     final cached = _doublePageLayoutCache;
@@ -71,8 +354,10 @@ extension _ReaderDoublePage on _ReaderPageState {
     }
     final layout = DoublePageLayout.fromPageCounts(
       pageCounts,
-      coverAlone: _user.readerDoublePageCoverAlone,
+      coverAlone: defaultCover,
+      chapterCoverAloneOverrides: chapterCoverAlones,
       widePages: widePages,
+      soloPages: soloPages,
       anchor: anchor,
     );
     _doublePageLayoutCache = layout;
@@ -394,11 +679,12 @@ extension _ReaderDoublePage on _ReaderPageState {
     if (!isChapterLastPage) return spread;
     // 双页末页仅保留一行轻量提示，避免完整按钮栏大幅压缩横屏双页高度。
     final l10n = AppLocalizations.of(context)!;
+    final chrome = ReaderChrome.of(context);
     return Column(
       children: [
         Expanded(child: spread),
         ColoredBox(
-          color: ReaderChrome.surface,
+          color: chrome.canvasFill,
           child: SafeArea(
             top: false,
             child: Padding(
@@ -411,10 +697,7 @@ extension _ReaderDoublePage on _ReaderPageState {
                   chapter.next != null
                       ? l10n.readerContinuePageNextChapter
                       : l10n.readerAlreadyLastChapter,
-                  style: const TextStyle(
-                    color: ReaderChrome.onSurfaceSubtle,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: chrome.onSurfaceSubtle, fontSize: 12),
                 ),
               ),
             ),
@@ -449,6 +732,12 @@ extension _ReaderDoublePage on _ReaderPageState {
         );
         return Center(child: image);
       }
+      final rtl = _user.readerScrollDirection == 1;
+      final isCover = _doublePageLayout().isLeadingSoloPage(
+        anchor.chapterIndex,
+        anchor.imageIndex,
+      );
+      final placeOnRight = isCover ? !rtl : rtl;
       final image = _buildReaderImageGesture(
         _chain[anchor.chapterIndex],
         anchor.imageIndex,
@@ -456,8 +745,16 @@ extension _ReaderDoublePage on _ReaderPageState {
         zoomActive: zoomActive,
         enablePinchZoom: false,
         enableLongPressZoom: false,
+        imageAlignment: placeOnRight
+            ? Alignment.centerLeft
+            : Alignment.centerRight,
       );
-      return _buildLoneSpreadSlot(anchor, image, zoomActive: zoomActive);
+      return _buildLoneSpreadSlot(
+        anchor,
+        image,
+        placeOnRight: placeOnRight,
+        zoomActive: zoomActive,
+      );
     }
     final ordered = _user.readerScrollDirection == 1
         ? pages.reversed.toList()
@@ -482,6 +779,20 @@ extension _ReaderDoublePage on _ReaderPageState {
         // 两页等高贴合；绘制与桌面平移边界复用同一个适配矩形。
         final bounds = _fitDesktopPageBounds(viewport, Size(totalAspect, 1));
         if (bounds.isEmpty) return const SizedBox.expand();
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final snappedHeight = (bounds.height * dpr).round() / dpr;
+        final leftW = (snappedHeight * aspects[0] * dpr).round() / dpr;
+        final rightW = (snappedHeight * aspects[1] * dpr).round() / dpr;
+        // 双侧内缝各裁切 2 逻辑像素并严格对齐整物理像素、零重叠拼接：
+        // 1) 切掉电子书/单行本扫图内侧自带的 1~2px 装订灰线；
+        // 2) 两槽严丝合缝无重叠，避免半透明加载占位图在中缝处双层叠加出亮线；
+        // 3) 图片像素铺满至裁切边界，杜绝亚像素抗锯齿渗出深色底。
+        final rawTrim = (2.0 * dpr).round() / dpr;
+        final maxTrim = math.min(leftW, rightW) * 0.1;
+        final seamTrim = rawTrim.clamp(0.0, maxTrim);
+        final leftVisW = math.max(1.0, leftW - seamTrim);
+        final rightVisW = math.max(1.0, rightW - seamTrim);
+        final totalW = leftVisW + rightVisW;
         return _buildLongPressZoomSurface(
           _buildPageZoomSurface(
             identity: identity,
@@ -491,23 +802,66 @@ extension _ReaderDoublePage on _ReaderPageState {
               color: Colors.transparent,
               child: Center(
                 child: SizedBox(
-                  height: bounds.height,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  width: totalW,
+                  height: snappedHeight,
+                  child: Stack(
                     children: [
-                      for (var i = 0; i < ordered.length; i++)
-                        SizedBox(
-                          width: bounds.height * aspects[i],
-                          height: bounds.height,
-                          child: _buildReaderImageGesture(
-                            _chain[ordered[i].chapterIndex],
-                            ordered[i].imageIndex,
-                            retryKey: _spreadImageRetryKey(ordered[i]),
-                            zoomActive: zoomActive,
-                            enablePinchZoom: false,
-                            enableLongPressZoom: false,
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        width: leftVisW,
+                        height: snappedHeight,
+                        child: ClipRect(
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                left: 0,
+                                top: 0,
+                                width: leftW,
+                                height: snappedHeight,
+                                child: _buildReaderImageGesture(
+                                  _chain[ordered[0].chapterIndex],
+                                  ordered[0].imageIndex,
+                                  retryKey: _spreadImageRetryKey(ordered[0]),
+                                  zoomActive: zoomActive,
+                                  enablePinchZoom: false,
+                                  enableLongPressZoom: false,
+                                  imageAlignment: Alignment.centerRight,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
+                      ),
+                      Positioned(
+                        left: leftVisW,
+                        top: 0,
+                        width: rightVisW,
+                        height: snappedHeight,
+                        child: ClipRect(
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Positioned(
+                                left: -seamTrim,
+                                top: 0,
+                                width: rightW,
+                                height: snappedHeight,
+                                child: _buildReaderImageGesture(
+                                  _chain[ordered[1].chapterIndex],
+                                  ordered[1].imageIndex,
+                                  retryKey: _spreadImageRetryKey(ordered[1]),
+                                  zoomActive: zoomActive,
+                                  enablePinchZoom: false,
+                                  enableLongPressZoom: false,
+                                  imageAlignment: Alignment.centerLeft,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -520,16 +874,18 @@ extension _ReaderDoublePage on _ReaderPageState {
     );
   }
 
-  /// 落单竖页：按双页的同一基准定尺，占居中双页槽位中的一侧，另一侧补等宽空白。
+  /// 落单竖页：按双页的同一基准定尺，占居中双页槽位中的一侧，另一侧补等宽高纯白页。
   ///
-  /// - 首图单独成页（封面）按实体书装订逻辑，空白补在阅读起始侧：右到左时图在左、
-  ///   空白在右；左到右时图在右、空白在左。
-  /// - 其余落单竖页（章末落单、横向大图前落单）按阅读动线放起始侧，空白补在
-  ///   末尾侧：右到左时图在右、空白在左；左到右时图在左、空白在右。
-  /// - 整组（两槽宽度之和）在视口中居中，与相邻双页槽位及书脊像素级对齐。
+  /// - 首图单独成页（封面/段落起首单页）按实体书装订逻辑，纯白页补在阅读起始侧：
+  ///   右到左时图在左、白页在右；左到右时图在右、白页在左。
+  /// - 其余落单竖页（章末落单、横向大图前落单）按阅读动线放起始侧，纯白页补在
+  ///   末尾侧：右到左时图在右、白页在左；左到右时图在左、白页在右。
+  /// - 整组（两槽宽度之和）按整物理像素对齐、零重叠拼接，漫画页内侧同样裁切 2px
+  ///   装订边线，与相邻双页槽位及书脊像素级对齐。
   Widget _buildLoneSpreadSlot(
     DoublePageAnchor anchor,
     Widget image, {
+    required bool placeOnRight,
     required bool zoomActive,
   }) {
     return LayoutBuilder(
@@ -540,23 +896,42 @@ extension _ReaderDoublePage on _ReaderPageState {
           Size(aspect * 2, 1),
         );
         if (bounds.isEmpty) return Center(child: image);
-        final rtl = _user.readerScrollDirection == 1;
-        final isCover =
-            _user.readerDoublePageCoverAlone && anchor.imageIndex == 0;
-        final placeOnRight = isCover ? !rtl : rtl;
-        final slotWidth = bounds.width / 2;
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        final snappedHeight = (bounds.height * dpr).round() / dpr;
+        final slotW = (snappedHeight * aspect * dpr).round() / dpr;
+        final rawTrim = (2.0 * dpr).round() / dpr;
+        final seamTrim = rawTrim.clamp(0.0, slotW * 0.1);
+        final slotVisW = math.max(1.0, slotW - seamTrim);
+        final totalW = slotVisW * 2;
         final slot = Rect.fromLTWH(
-          bounds.left + (placeOnRight ? slotWidth : 0),
+          bounds.left + (placeOnRight ? slotVisW : 0),
           bounds.top,
-          slotWidth,
-          bounds.height,
+          slotVisW,
+          snappedHeight,
         );
         final pageSlot = SizedBox(
-          width: slot.width,
-          height: slot.height,
-          child: image,
+          width: slotVisW,
+          height: snappedHeight,
+          child: ClipRect(
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: placeOnRight ? -seamTrim : 0,
+                  top: 0,
+                  width: slotW,
+                  height: snappedHeight,
+                  child: image,
+                ),
+              ],
+            ),
+          ),
         );
-        final blankSlot = SizedBox(width: slotWidth, height: bounds.height);
+        final blankSlot = SizedBox(
+          width: slotVisW,
+          height: snappedHeight,
+          child: const ColoredBox(color: Colors.white),
+        );
         return _buildLongPressZoomSurface(
           _buildPageZoomSurface(
             identity: (_chain[anchor.chapterIndex].uuid, anchor.imageIndex),
@@ -567,8 +942,8 @@ extension _ReaderDoublePage on _ReaderPageState {
               color: Colors.transparent,
               child: Center(
                 child: SizedBox(
-                  width: bounds.width,
-                  height: bounds.height,
+                  width: totalW,
+                  height: snappedHeight,
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: placeOnRight
@@ -592,6 +967,9 @@ extension _ReaderDoublePage on _ReaderPageState {
     final source = chapter.contents[anchor.imageIndex];
     final size = _imageNaturalSizes[source];
     if (size != null && !size.isEmpty) {
+      if (_shouldSampleDoublePageEdge(source)) {
+        _requestSpreadImageSize(anchor, source);
+      }
       final aspect = size.width / size.height;
       if (aspect > 0) return aspect;
     }

@@ -1,31 +1,37 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_nav_bar/google_nav_bar.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/user_manager.dart';
+import '../sources/manga_source.dart';
+import '../sources/source_registry.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_status_colors.dart';
+import '../theme/liquid_glass_tokens.dart';
 import '../utils/adaptive_motion.dart';
 import '../utils/app_update.dart';
 import '../utils/dialog_width.dart';
 import '../utils/remote_notice_service.dart';
 import '../utils/settings_rebuild_guard.dart';
 import '../utils/toast.dart';
+import '../utils/window_chrome.dart';
+import '../widgets/liquid_glass_kit.dart';
+import '../widgets/liquid_glass_nav_bar.dart';
 import '../widgets/nav_bar_inset.dart';
 import 'branch_activation.dart';
 
 part 'main_shell_parts/main_shell_badges.dart';
 part 'main_shell_parts/main_shell_bottom_inset.dart';
 part 'main_shell_parts/main_shell_branch_container.dart';
+part 'main_shell_parts/main_shell_nav_bars.dart';
 
 // Navigation key → branch index mapping.
 // The branch order in StatefulShellRoute must match this.
@@ -251,6 +257,13 @@ class _MainShellState extends State<MainShell>
   }) {
     final navKey = orderedKeys[index];
     final branchIndex = _navKeyToBranchIndex[navKey];
+    if (navKey == 'comic' &&
+        resetIfSelected &&
+        branchIndex != null &&
+        branchIndex == widget.navigationShell.currentIndex) {
+      unawaited(_showComicSourceSheet());
+      return;
+    }
     if (branchIndex != null) {
       FocusManager.instance.primaryFocus?.unfocus();
       widget.navigationShell.goBranch(
@@ -261,6 +274,161 @@ class _MainShellState extends State<MainShell>
       );
     }
     unawaited(_user.setLastNavKey(navKey));
+  }
+
+  List<MangaSource> get _availableComicSources => SourceRegistry.instance.all;
+
+  Future<void> _selectComicSource(String sourceId) async {
+    await _user.setMangaHomeSource(sourceId);
+    if (!mounted) return;
+    final branchIndex = _navKeyToBranchIndex['comic'];
+    if (branchIndex != null) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      widget.navigationShell.goBranch(branchIndex, initialLocation: true);
+    }
+    unawaited(_user.setLastNavKey('comic'));
+  }
+
+  Future<void> _showComicSourceMenu(BuildContext anchorContext) async {
+    final sources = _availableComicSources;
+    if (sources.isEmpty || !mounted) return;
+    final overlay =
+        Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final box = anchorContext.findRenderObject() as RenderBox?;
+    if (overlay == null || box == null) {
+      await _showComicSourceSheet();
+      return;
+    }
+    final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+    final bottomRight = box.localToGlobal(
+      box.size.bottomRight(Offset.zero),
+      ancestor: overlay,
+    );
+    final currentId = _user.mangaHomeSource;
+    final cs = Theme.of(context).colorScheme;
+    final chosen = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        bottomRight.dx + 8,
+        topLeft.dy,
+        math.max(0, overlay.size.width - bottomRight.dx - 240),
+        math.max(0, overlay.size.height - bottomRight.dy),
+      ),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.lgR),
+      items: [
+        for (final source in sources)
+          PopupMenuItem<String>(
+            value: source.id,
+            child: Row(
+              children: [
+                Icon(
+                  source.id == currentId
+                      ? Icons.check_circle_rounded
+                      : Icons.public_rounded,
+                  size: 18,
+                  color: source.id == currentId
+                      ? cs.primary
+                      : cs.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    source.displayName,
+                    style: TextStyle(
+                      fontWeight: source.id == currentId
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                      color: source.id == currentId ? cs.primary : null,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  source.id,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (chosen != null) {
+      await _selectComicSource(chosen);
+    }
+  }
+
+  bool _comicSourceSheetOpen = false;
+
+  Future<void> _showComicSourceSheet() async {
+    if (_comicSourceSheetOpen) return;
+    final sources = _availableComicSources;
+    if (sources.isEmpty || !mounted) return;
+    _comicSourceSheetOpen = true;
+    final currentId = _user.mangaHomeSource;
+    try {
+      final chosen = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) {
+          final cs = Theme.of(sheetContext).colorScheme;
+          final tt = Theme.of(sheetContext).textTheme;
+          return SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                    child: Text(
+                      '选择漫画源',
+                      style: tt.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  for (final source in sources)
+                    ListTile(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppRadius.mdR,
+                      ),
+                      selected: source.id == currentId,
+                      selectedTileColor: cs.primary.withValues(alpha: 0.1),
+                      leading: Icon(
+                        source.id == currentId
+                            ? Icons.check_circle_rounded
+                            : Icons.public_rounded,
+                        color: source.id == currentId
+                            ? cs.primary
+                            : cs.onSurfaceVariant,
+                      ),
+                      title: Text(
+                        source.displayName,
+                        style: TextStyle(
+                          fontWeight: source.id == currentId
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      subtitle: Text(source.id),
+                      onTap: () => Navigator.of(sheetContext).pop(source.id),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+      if (chosen != null) {
+        await _selectComicSource(chosen);
+      }
+    } finally {
+      _comicSourceSheetOpen = false;
+    }
   }
 
   void _onHorizontalDragEnd(DragEndDetails details, List<String> orderedKeys) {
@@ -318,6 +486,11 @@ class _MainShellState extends State<MainShell>
             floating: floatingNav,
           );
 
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final frameBg = WindowChrome.frameColor(theme);
+    final canvasRadius = BorderRadius.circular(14);
+
     // canPop=false 只作用于 shell 路由本身：分支内已 push 的页面、根导航栈上
     // 的顶层页面各自先处理返回，走不到这里。
     return PopScope(
@@ -327,9 +500,7 @@ class _MainShellState extends State<MainShell>
         _handleBackAttempt();
       },
       child: Scaffold(
-        backgroundColor: useSideNav
-            ? Theme.of(context).colorScheme.surfaceContainer
-            : null,
+        backgroundColor: useSideNav ? frameBg : theme.scaffoldBackgroundColor,
         // 悬浮模式必须让页面内容延伸到导航栏下方，否则底栏四周露出的是
         // Scaffold 背景色，看起来就成了「矩形里套一个胶囊」而非悬浮。
         extendBody: floatingNav,
@@ -353,31 +524,22 @@ class _MainShellState extends State<MainShell>
                           l10n: l10n,
                         ),
                         Expanded(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: Theme.of(context).scaffoldBackgroundColor,
-                              borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(16),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(0, 2, 10, 10),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: theme.scaffoldBackgroundColor,
+                                borderRadius: canvasRadius,
                               ),
-                              border: Border(
-                                top: BorderSide(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .outlineVariant
-                                      .withValues(alpha: 0.45),
-                                ),
-                                left: BorderSide(
-                                  color: Theme.of(context)
-                                      .colorScheme
-                                      .outlineVariant
-                                      .withValues(alpha: 0.45),
+                              foregroundDecoration: BoxDecoration(
+                                borderRadius: canvasRadius,
+                                border: Border.all(
+                                  color: isDark
+                                      ? Colors.white.withValues(alpha: 0.10)
+                                      : Colors.black.withValues(alpha: 0.085),
                                 ),
                               ),
-                            ),
-                            child: ClipRRect(
-                              borderRadius: const BorderRadius.only(
-                                topLeft: Radius.circular(16),
-                              ),
+                              clipBehavior: Clip.antiAlias,
                               child: _buildBranchArea(orderedKeys),
                             ),
                           ),
@@ -399,472 +561,4 @@ class _MainShellState extends State<MainShell>
   }
 
   /// 分支内容区：navSwipeEnabled 时外挂横向拖动手势做分支跟手切换。
-  Widget _buildBranchArea(List<String> orderedKeys) {
-    return _user.theme.navSwipeEnabled
-        ? GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onHorizontalDragStart: (details) =>
-                _branchContainerKey.currentState?.dragBegin(details),
-            onHorizontalDragUpdate: (details) =>
-                _branchContainerKey.currentState?.dragUpdate(details),
-            onHorizontalDragEnd: (details) {
-              _onHorizontalDragEnd(details, orderedKeys);
-            },
-            onHorizontalDragCancel: () =>
-                _branchContainerKey.currentState?.dragCancel(),
-            child: widget.navigationShell,
-          )
-        : widget.navigationShell;
-  }
-
-  /// 桌面宽屏左侧导航：顶部主入口（漫画 / 轻小说 / 书架），底部固定
-  /// 「浏览」快捷入口与「我的」。选中项用圆角底色 + 加粗文字突出显示。
-  Widget _buildSideNavRail({
-    required List<String> orderedKeys,
-    required int selectedIndex,
-    required AppLocalizations l10n,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final currentKey = _navKeyToBranchIndex.entries
-        .where((e) => e.value == widget.navigationShell.currentIndex)
-        .map((e) => e.key)
-        .firstOrNull;
-    final mainKeys = [
-      for (final key in orderedKeys)
-        if (key != 'profile') key,
-    ];
-    final showProfile = orderedKeys.contains('profile');
-    return ColoredBox(
-      key: const ValueKey('main-side-nav'),
-      color: cs.surfaceContainer,
-      child: SafeArea(
-        child: SizedBox(
-          width: 82,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(
-                  top: AppSpacing.xs,
-                  bottom: AppSpacing.md,
-                ),
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: AppRadius.mdR,
-                    border: Border.all(
-                      color: cs.outlineVariant.withValues(alpha: 0.5),
-                    ),
-                    boxShadow: AppShadows.sm(cs),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: AppRadius.mdR,
-                    child: Image.asset(
-                      'assets/ic_launcher.png',
-                      width: 36,
-                      height: 36,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.only(
-                    top: AppSpacing.sm,
-                    bottom: AppSpacing.sm,
-                  ),
-                  child: Column(
-                    children: [
-                      for (final key in mainKeys)
-                        _buildSideNavDestination(
-                          key: key,
-                          label: _navLabel(l10n, key),
-                          selected: key == currentKey,
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _SideNavItem(
-                      key: const ValueKey('side-nav-browse'),
-                      iconPath: AppIcons.navBrowseOutline,
-                      selectedIconPath: AppIcons.navBrowseFilled,
-                      label: l10n.sideNavBrowseLabel,
-                      tooltip: l10n.browseHistoryTitle,
-                      selected: currentKey == 'browse',
-                      onTap: () {
-                        const branchIndex = 4;
-                        FocusManager.instance.primaryFocus?.unfocus();
-                        widget.navigationShell.goBranch(
-                          branchIndex,
-                          initialLocation:
-                              branchIndex ==
-                              widget.navigationShell.currentIndex,
-                        );
-                      },
-                    ),
-                    if (showProfile)
-                      _buildSideNavDestination(
-                        key: 'profile',
-                        label: _navLabel(l10n, 'profile'),
-                        selected: currentKey == 'profile',
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSideNavDestination({
-    required String key,
-    required String label,
-    required bool selected,
-  }) {
-    final item = _navItemData[key]!;
-    return _SideNavItem(
-      key: ValueKey('side-nav-$key'),
-      iconPath: item.iconPath,
-      selectedIconPath: item.selectedIconPath,
-      label: label,
-      selected: selected,
-      showBadge: key == 'profile',
-      onTap: () {
-        final branchIndex = _navKeyToBranchIndex[key];
-        if (branchIndex != null) {
-          FocusManager.instance.primaryFocus?.unfocus();
-          widget.navigationShell.goBranch(
-            branchIndex,
-            initialLocation: branchIndex == widget.navigationShell.currentIndex,
-          );
-        }
-        unawaited(_user.setLastNavKey(key));
-      },
-    );
-  }
-
-  Widget _buildClassicNavBar({
-    required List<String> orderedKeys,
-    required int selectedIndex,
-    required AppLocalizations l10n,
-    required bool floating,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final bar = Material(
-      color: floating ? Colors.transparent : cs.surfaceContainer,
-      elevation: floating ? 0 : 3,
-      shadowColor: AppShadows.floatingTint(),
-      child: SafeArea(
-        top: false,
-        child: NavigationBar(
-          selectedIndex: selectedIndex,
-          onDestinationSelected: (index) =>
-              _goToDestination(orderedKeys, index, resetIfSelected: true),
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          indicatorColor: cs.primary.withValues(alpha: 0.14),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            final selected = states.contains(WidgetState.selected);
-            return TextStyle(
-              fontSize: 12,
-              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-              color: selected ? cs.primary : cs.onSurfaceVariant,
-            );
-          }),
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: [
-            for (final key in orderedKeys)
-              _buildClassicDestination(key: key, label: _navLabel(l10n, key)),
-          ],
-        ),
-      ),
-    );
-    if (!floating) return bar;
-    return _FloatingBarShell(cs: cs, child: bar);
-  }
-
-  NavigationDestination _buildClassicDestination({
-    required String key,
-    required String label,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final item = _navItemData[key]!;
-    final Widget icon = AppSvgIcon(item.iconPath, color: cs.onSurfaceVariant);
-    final Widget selectedIcon = AppSvgIcon(
-      item.selectedIconPath,
-      color: cs.primary,
-    );
-    if (key != 'profile') {
-      return NavigationDestination(
-        icon: icon,
-        selectedIcon: selectedIcon,
-        label: label,
-      );
-    }
-
-    return NavigationDestination(
-      icon: _NoticeBadgeIcon(child: icon),
-      selectedIcon: _NoticeBadgeIcon(child: selectedIcon),
-      label: label,
-    );
-  }
-
-  Widget _buildCapsuleNavBar({
-    required List<String> orderedKeys,
-    required int selectedIndex,
-    required AppLocalizations l10n,
-    required bool showSelectedLabel,
-    required bool floating,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    // icon scales with text size; padding caps at 1.2 so large-text users
-    // don't blow up capsule height past SafeArea.
-    final textScale = MediaQuery.textScalerOf(
-      context,
-    ).scale(1).clamp(1.0, 1.35);
-    final cappedScale = textScale > 1.2 ? 1.2 : textScale;
-    final iconSize = 24.0 * textScale;
-    final hPad = (showSelectedLabel ? 10.0 : 14.0) * cappedScale;
-    final vPad = 12.0 * cappedScale;
-    final gap = showSelectedLabel ? 8.0 * cappedScale : 0.0;
-    final reducedMotion = prefersReducedMotion(context);
-    final bar = Material(
-      color: floating ? Colors.transparent : cs.surfaceContainer,
-      elevation: floating ? 0 : 3,
-      shadowColor: AppShadows.floatingTint(),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: 12 * textScale,
-            vertical: 10 * textScale,
-          ),
-          child: GNav(
-            selectedIndex: selectedIndex,
-            onTabChange: (index) =>
-                _goToDestination(orderedKeys, index, resetIfSelected: true),
-            gap: gap,
-            iconSize: iconSize,
-            // Match Bettbox's capsule indicator timing/feel.
-            duration: adaptiveDuration(
-              context,
-              const Duration(milliseconds: 250),
-            ),
-            // Linear when reduced motion to avoid residual easing drift.
-            curve: reducedMotion ? Curves.linear : Curves.easeInOut,
-            color: cs.onSurfaceVariant,
-            activeColor: cs.primary,
-            tabBackgroundColor: cs.primary.withValues(alpha: 0.14),
-            rippleColor: cs.onSurface.withValues(alpha: 0.12),
-            hoverColor: cs.onSurface.withValues(alpha: 0.08),
-            padding: EdgeInsets.symmetric(horizontal: hPad, vertical: vPad),
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            tabs: [
-              for (var i = 0; i < orderedKeys.length; i++)
-                _buildGButton(
-                  key: orderedKeys[i],
-                  label: showSelectedLabel
-                      ? _navLabel(l10n, orderedKeys[i])
-                      : '',
-                  iconSize: iconSize,
-                  selected: i == selectedIndex,
-                  cs: cs,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!floating) return bar;
-    return _FloatingBarShell(cs: cs, child: bar);
-  }
-
-  GButton _buildGButton({
-    required String key,
-    required String label,
-    required double iconSize,
-    required bool selected,
-    required ColorScheme cs,
-  }) {
-    final item = _navItemData[key]!;
-    final Widget svg = AppSvgIcon(
-      selected ? item.selectedIconPath : item.iconPath,
-      size: iconSize,
-      color: selected ? cs.primary : cs.onSurfaceVariant,
-    );
-    return GButton(
-      // 保留现有 IconData：focus 测试按 GButton.icon 定位标签页。
-      icon: item.selectedIcon,
-      text: label,
-      leading: key == 'profile' ? _NoticeBadgeIcon(child: svg) : svg,
-    );
-  }
-}
-
-/// 侧边栏导航项：SVG 图标胶囊 + 文字标签；选中态使用主题色柔底 + 左侧主色
-/// 竖条 + 主色加粗文字，悬停有平滑反馈，桌面端更清晰醒目。
-class _SideNavItem extends StatefulWidget {
-  const _SideNavItem({
-    super.key,
-    required this.iconPath,
-    required this.selectedIconPath,
-    required this.label,
-    required this.selected,
-    required this.onTap,
-    this.tooltip,
-    this.showBadge = false,
-  });
-
-  final String iconPath;
-  final String selectedIconPath;
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-  final String? tooltip;
-  final bool showBadge;
-
-  @override
-  State<_SideNavItem> createState() => _SideNavItemState();
-}
-
-class _SideNavItemState extends State<_SideNavItem> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-    final Widget iconWidget = AppSvgIcon(
-      widget.selected ? widget.selectedIconPath : widget.iconPath,
-      size: 24,
-      color: widget.selected ? cs.primary : cs.onSurfaceVariant,
-    );
-    return Tooltip(
-      message: widget.tooltip ?? widget.label,
-      waitDuration: const Duration(milliseconds: 500),
-      child: Semantics(
-        selected: widget.selected,
-        button: true,
-        label: widget.label,
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            borderRadius: AppRadius.mdR,
-            onTap: widget.onTap,
-            splashFactory: NoSplash.splashFactory,
-            hoverColor: Colors.transparent,
-            focusColor: cs.primary.withValues(alpha: 0.12),
-            child: MouseRegion(
-              onEnter: (_) => setState(() => _hovered = true),
-              onExit: (_) => setState(() => _hovered = false),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.xs,
-                  vertical: AppSpacing.xs,
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AnimatedContainer(
-                      duration: adaptiveDuration(
-                        context,
-                        const Duration(milliseconds: 160),
-                      ),
-                      curve: Curves.easeOutCubic,
-                      width: 56,
-                      height: 34,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: widget.selected
-                            ? cs.primary.withValues(alpha: 0.14)
-                            : _hovered
-                            ? cs.onSurface.withValues(alpha: 0.06)
-                            : Colors.transparent,
-                        borderRadius: AppRadius.fullR,
-                      ),
-                      child: widget.showBadge
-                          ? _NoticeBadgeIcon(child: iconWidget)
-                          : iconWidget,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      widget.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: tt.labelMedium?.copyWith(
-                        fontSize: 13,
-                        height: 1.2,
-                        fontWeight: widget.selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                        color: widget.selected
-                            ? cs.primary
-                            : _hovered
-                            ? cs.onSurface
-                            : cs.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 悬浮底栏外壳：在安全区内四周留边，配圆角、投影与近实底色，
-/// 让底栏浮在页面内容之上（Scaffold extendBody 时内容从其下方滚过）。
-class _FloatingBarShell extends StatelessWidget {
-  const _FloatingBarShell({required this.cs, required this.child});
-
-  final ColorScheme cs;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.md,
-          0,
-          AppSpacing.md,
-          AppSpacing.sm,
-        ),
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: AppRadius.fullR,
-            boxShadow: AppShadows.md(cs),
-          ),
-          child: ClipRRect(
-            borderRadius: AppRadius.fullR,
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainer.withValues(alpha: 0.82),
-                  borderRadius: AppRadius.fullR,
-                  border: Border.all(
-                    color: cs.outlineVariant.withValues(alpha: 0.9),
-                  ),
-                ),
-                child: child,
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

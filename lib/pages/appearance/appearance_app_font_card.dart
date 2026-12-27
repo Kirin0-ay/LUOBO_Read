@@ -334,40 +334,35 @@ class _AppFontCardState extends State<_AppFontCard> {
     final defaultFontSize =
         _previewDefaultFontSize ?? widget.user.theme.defaultFontSize;
 
-    return Card(
-      color: cs.surfaceBright,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // 全局文字缩放常驻显示，不随字体列表折叠。
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
-            child: _AppearanceSliderControl(
-              icon: Icons.format_size_rounded,
-              title: l10n.appearanceTextScale,
-              valueText: _textScaleLabel(defaultFontSize),
-              semanticFormatterCallback: _textScaleLabel,
-              value: defaultFontSize,
-              min: ThemeSettings.minDefaultFontSize,
-              max: ThemeSettings.maxDefaultFontSize,
-              divisions:
-                  (ThemeSettings.maxDefaultFontSize -
-                          ThemeSettings.minDefaultFontSize)
-                      .round(),
-              onChanged: (value) {
-                setState(() => _previewDefaultFontSize = value);
-              },
-              onChangeEnd: (value) {
-                setState(() => _previewDefaultFontSize = null);
-                unawaited(widget.user.theme.setDefaultFontSize(value));
-              },
-            ),
-          ),
-          const Divider(height: 1),
-          ExpansionTile(
+    return SettingTileGroup(
+      children: [
+        // 全局文字缩放常驻显示，不随字体列表折叠。
+        _AppearanceSliderControl(
+          icon: Icons.format_size_rounded,
+          title: l10n.appearanceTextScale,
+          valueText: _textScaleLabel(defaultFontSize),
+          semanticFormatterCallback: _textScaleLabel,
+          value: defaultFontSize,
+          min: ThemeSettings.minDefaultFontSize,
+          max: ThemeSettings.maxDefaultFontSize,
+          divisions:
+              (ThemeSettings.maxDefaultFontSize -
+                      ThemeSettings.minDefaultFontSize)
+                  .round(),
+          onChanged: (value) {
+            setState(() => _previewDefaultFontSize = value);
+          },
+          onChangeEnd: (value) {
+            setState(() => _previewDefaultFontSize = null);
+            unawaited(widget.user.theme.setDefaultFontSize(value));
+          },
+        ),
+        Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
             shape: const Border(),
             collapsedShape: const Border(),
-            leading: Icon(Icons.text_fields, color: cs.onSurfaceVariant),
+            leading: const _AppearanceIconBox(child: Icon(Icons.text_fields)),
             title: Text(l10n.appearanceAppFont),
             subtitle: Text(
               currentLabel,
@@ -501,8 +496,8 @@ class _AppFontCardState extends State<_AppFontCard> {
               ],
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

@@ -25,12 +25,12 @@ class ManagerGpuInfo {
 }
 
 /// LUOBO 超分管理器后端：定位运行目录、检测 Python/显卡、启停 Python 超分服务
-/// （端口 8765）以及执行模型/运行库安装脚本。
+/// （端口 18765）以及执行模型/运行库安装脚本。
 class UpscaleManagerService {
   UpscaleManagerService({String? rootDir})
     : rootDir = rootDir ?? File(Platform.resolvedExecutable).parent.path;
 
-  static const int serverPort = 8765;
+  static const int serverPort = 18765;
 
   final String rootDir;
 
@@ -241,7 +241,9 @@ class UpscaleManagerService {
   Future<Map<String, dynamic>?> checkHealth({
     Duration timeout = const Duration(milliseconds: 800),
   }) async {
-    final client = HttpClient()..connectionTimeout = timeout;
+    final client = HttpClient()
+      ..connectionTimeout = timeout
+      ..findProxy = (_) => 'DIRECT';
     try {
       final request = await client
           .getUrl(Uri.parse('http://127.0.0.1:$serverPort/health'))
@@ -274,6 +276,30 @@ class UpscaleManagerService {
     }
     await Directory(logsDir).create(recursive: true);
 
+    // 启动前检查端口监听进程：仅清理属于本程序超分服务的残留 server.py，绝不误杀其他程序。
+    final occupiedPids = await findListeningPids(serverPort);
+    if (occupiedPids.isNotEmpty) {
+      final ownPids = <int>[];
+      final foreignPids = <int>[];
+      for (final pid in occupiedPids) {
+        if (await _isUpscaleServerPid(pid)) {
+          ownPids.add(pid);
+        } else {
+          foreignPids.add(pid);
+        }
+      }
+      if (foreignPids.isNotEmpty) {
+        throw StateError(
+          '端口 $serverPort 已被其他程序占用（PID: ${foreignPids.join(', ')}），'
+          '已取消启动以避免误杀其他服务。',
+        );
+      }
+      if (ownPids.isNotEmpty) {
+        await _killPids(ownPids);
+        await Future<void>.delayed(const Duration(milliseconds: 350));
+      }
+    }
+
     var executable = python.path;
     final prefixArgs = python.prefixArgs;
     final dir = p.dirname(executable);
@@ -292,7 +318,16 @@ class UpscaleManagerService {
       ..['LUOBO_SERVER_LOG'] = serverLogPath;
     await Process.start(
       executable,
-      [...prefixArgs, serverScriptPath, '--host', '0.0.0.0'],
+      [
+        ...prefixArgs,
+        serverScriptPath,
+        '--host',
+        '0.0.0.0',
+        '--port',
+        '$serverPort',
+        '--parent-pid',
+        '$pid',
+      ],
       workingDirectory: serverDir,
       environment: env,
       mode: ProcessStartMode.detached,
@@ -300,7 +335,8 @@ class UpscaleManagerService {
     return true;
   }
 
-  Future<int> findListeningPid(int port) async {
+  Future<List<int>> findListeningPids(int port) async {
+    final pids = <int>{};
     final output = await _runCapture('netstat.exe', [
       '-ano',
       '-p',
@@ -313,8 +349,9 @@ class UpscaleManagerService {
       if (parts.length < 5) continue;
       if (!parts[1].endsWith(':$port')) continue;
       final pid = int.tryParse(parts.last);
-      if (pid != null && pid > 0) return pid;
+      if (pid != null && pid > 0) pids.add(pid);
     }
+    if (pids.isNotEmpty) return pids.toList();
     // netstat 在部分系统上可能受本地化输出影响，回退到 PowerShell 查询。
     final ps = await _runCapture('powershell.exe', [
       '-NoProfile',
@@ -322,25 +359,64 @@ class UpscaleManagerService {
       'Bypass',
       '-Command',
       '(Get-NetTCPConnection -LocalPort $port -State Listen '
-          '-ErrorAction SilentlyContinue | Select-Object -First 1 '
-          '-ExpandProperty OwningProcess)',
+          '-ErrorAction SilentlyContinue | '
+          'Select-Object -ExpandProperty OwningProcess -Unique)',
     ], timeout: const Duration(seconds: 6));
     for (final raw in const LineSplitter().convert(ps)) {
       final pid = int.tryParse(raw.trim());
-      if (pid != null && pid > 0) return pid;
+      if (pid != null && pid > 0) pids.add(pid);
     }
-    return 0;
+    return pids.toList();
+  }
+
+  Future<int> findListeningPid(int port) async {
+    final pids = await findListeningPids(port);
+    return pids.isEmpty ? 0 : pids.first;
+  }
+
+  Future<bool> _isUpscaleServerPid(int pid) async {
+    if (pid <= 0) return false;
+    final cmd = (await _runCapture('powershell.exe', [
+      '-NoProfile',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-Command',
+      '(Get-CimInstance Win32_Process -Filter "ProcessId=$pid" '
+          '-ErrorAction SilentlyContinue).CommandLine',
+    ], timeout: const Duration(seconds: 5)))
+        .trim()
+        .toLowerCase();
+    if (cmd.isEmpty) return false;
+    final scriptLower = serverScriptPath.toLowerCase();
+    return cmd.contains(scriptLower) ||
+        cmd.contains(r'server\server.py') ||
+        cmd.contains('server/server.py') ||
+        (cmd.contains('server.py') && cmd.contains('--host'));
+  }
+
+  Future<void> _killPids(List<int> pids) async {
+    for (final pid in pids) {
+      if (pid <= 0) continue;
+      await _runCapture('taskkill.exe', [
+        '/F',
+        '/PID',
+        '$pid',
+      ], timeout: const Duration(seconds: 5));
+    }
   }
 
   Future<int> stopServer() async {
-    final pid = await findListeningPid(serverPort);
-    if (pid <= 0) return 0;
-    await _runCapture('taskkill.exe', [
-      '/F',
-      '/PID',
-      '$pid',
-    ], timeout: const Duration(seconds: 5));
-    return pid;
+    final pids = await findListeningPids(serverPort);
+    if (pids.isEmpty) return 0;
+    final ownPids = <int>[];
+    for (final pid in pids) {
+      if (await _isUpscaleServerPid(pid)) {
+        ownPids.add(pid);
+      }
+    }
+    if (ownPids.isEmpty) return 0;
+    await _killPids(ownPids);
+    return ownPids.first;
   }
 
   Future<int> _runStreamed(

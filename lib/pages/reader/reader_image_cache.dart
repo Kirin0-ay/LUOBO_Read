@@ -2,7 +2,10 @@ part of '../reader_page.dart';
 
 class _ReaderImageFileService extends FileService {
   _ReaderImageFileService(this.timeout, {this.upscale = false})
-    : _httpClient = HttpClient()..connectionTimeout = timeout;
+    : _httpClient = HttpClient()
+        ..connectionTimeout = timeout
+        ..idleTimeout = const Duration(seconds: 60)
+        ..maxConnectionsPerHost = 6;
 
   final Duration timeout;
   final bool upscale;
@@ -32,14 +35,18 @@ class _ReaderImageFileService extends FileService {
     // 命中缓存不会走到这里；只有真实网络请求才有归属，供阅读统计埋点反查。
     final statsOwner = _statsImageOwnerByUrl[url];
 
-    if (upscale) {
+    final isJmPhoto = JmImageDescrambler.parsePhotoUrl(url) != null;
+
+    final isPrefetch =
+        headers != null &&
+        headers.entries.any(
+          (e) =>
+              e.key.toLowerCase() == 'x-upscale-prefetch' && e.value == '1',
+        );
+
+    if (upscale && !isJmPhoto) {
       // 远端模式：手机只发 URL，由电脑下载原图并超分后返回，手机不再下载/上传原图。
-      final isPrefetch =
-          headers != null &&
-          headers.entries.any(
-            (e) =>
-                e.key.toLowerCase() == 'x-upscale-prefetch' && e.value == '1',
-          );
+      // JM 章节图需先切片反混淆，故跳过远端 URL 直拉，改为本机下载反混淆后再超分。
       final remote = await UpscaleService.upscaleFromUrl(
         url,
         lowPriority: isPrefetch,
@@ -69,7 +76,7 @@ class _ReaderImageFileService extends FileService {
     headers?.forEach(request.headers.add);
     final response = await request.close().timeout(timeout);
 
-    if (!upscale || response.statusCode != HttpStatus.ok) {
+    if ((!upscale && !isJmPhoto) || response.statusCode != HttpStatus.ok) {
       return _ReaderImageFileServiceResponse(
         response,
         timeout,
@@ -78,18 +85,40 @@ class _ReaderImageFileService extends FileService {
       );
     }
 
-    // 开启实时超分：读完原图字节后发给本机 MangaJaNai 服务，
-    // 服务不可用/失败时回退原图，不影响正常阅读。
+    // 读完原图字节：JM 章节图先在 Isolate 中反混淆切片，再决定是否超分。
     final builder = BytesBuilder(copy: false);
     await for (final chunk in response.timeout(timeout)) {
       builder.add(chunk);
     }
-    final original = builder.takeBytes();
-    final mimeType =
-        response.headers.contentType?.mimeType ?? 'application/octet-stream';
+    var original = builder.takeBytes();
+    if (isJmPhoto) {
+      original = await Isolate.run(
+        () => descrambleJmImageIfNeeded(original, url),
+      );
+    }
+    final mimeType = isJmPhoto
+        ? UpscaleService.mimeTypeOf(original)
+        : (response.headers.contentType?.mimeType ??
+              'application/octet-stream');
+    if (!upscale) {
+      return _BytesFileServiceResponse(
+        original,
+        response.statusCode,
+        mimeType,
+        stopwatch,
+        statsOwner,
+      );
+    }
+    if (UserManager().readerRemoveWatermark) {
+      final cleaned = await Isolate.run(
+        () => removeBottomRightWatermarkFromImageBytes(original),
+      );
+      if (cleaned != null && cleaned.isNotEmpty) original = cleaned;
+    }
     final upscaled = await UpscaleService.upscale(
       original,
       contentType: mimeType,
+      lowPriority: isPrefetch,
     );
     if (upscaled != null) {
       return _BytesFileServiceResponse(

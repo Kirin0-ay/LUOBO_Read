@@ -1550,6 +1550,8 @@
   "@readerUpscaleActiveAddress": {"placeholders": {"url": {"type": "String"}}},
   "readerAutoCropMargins": "自動裁白邊黑邊",
   "readerAutoCropMarginsDesc": "自動辨識掃描頁四周的白邊與黑邊，依手機螢幕可容納範圍裁剪並保留少量邊距",
+  "readerRemoveWatermark": "即時去除右下角浮水印",
+  "readerRemoveWatermarkDesc": "本機輕量演算法僅偵測並還原每頁右下角的「熱辣漫畫」半透明浮水印，無浮水印頁面自動略過",
   "offButton": "關閉",
   "readerTimes": "{count} 次",
   "@readerTimes": {
@@ -2982,7 +2984,7 @@
   },
   "sourceManagerReadOnly": "內建",
   "themeColorRadish": "蘿蔔粉",
-  "popularRankingTitle": "漫畫熱度排行",
+  "popularRankingTitle": "熱度排行",
   "recentUpdatesTitle": "最近更新",
   "popularRankingSubtitle": "全站閱讀熱度榜",
   "recentUpdatesSubtitle": "最近更新的作品",

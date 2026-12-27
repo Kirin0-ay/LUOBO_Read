@@ -104,8 +104,9 @@ class AjiImgBuffer(Structure):
     ]
 
 
-AJI_IMG_DIRECTML = 2
 AJI_IMG_TENSORRT = 1
+AJI_IMG_DIRECTML = 2
+AJI_IMG_VULKAN = 4
 AJI_IMG_OK = 0
 AJI_IMG_CANCELLED = -4
 
@@ -147,7 +148,7 @@ class AjiEngine:
     def __init__(self, inference_dir: str, backend=None):
         self.lib = ctypes.CDLL(os.path.join(inference_dir, "aji.dll"))
         self._bind()
-        candidates = [backend] if backend is not None else [AJI_IMG_TENSORRT, AJI_IMG_DIRECTML]
+        candidates = [backend] if backend is not None else [AJI_IMG_TENSORRT, AJI_IMG_DIRECTML, AJI_IMG_VULKAN]
         last_error = ""
         self.ctx = None
         self.backend = None
@@ -169,8 +170,9 @@ class AjiEngine:
             self.device_vram = dev.vram_bytes
             break
         if not self.ctx:
-            raise RuntimeError("没有可用 GPU 后端（TensorRT / DirectML）: " + last_error)
+            raise RuntimeError("没有可用 GPU 后端（TensorRT / Vulkan / DirectML）: " + last_error)
         self.models = {}  # path -> (handle, info)
+        self._slot_paths = {}  # slot ("gray" | "color") -> path
 
     def _bind(self):
         lib = self.lib
@@ -197,11 +199,45 @@ class AjiEngine:
         lib.aji_img_destroy.restype = None
         lib.aji_img_destroy.argtypes = [POINTER(c_void_p)]
 
+    @staticmethod
+    def _tile_params_for_model(path: str, backend: int | None) -> tuple[int, int, int]:
+        name = os.path.basename(path).upper()
+        # Transformer 类彩页模型（FDAT / DAT）在 1024 瓦片下注意力开销暴涨，固定 512x512；
+        # 纯卷积黑白模型（ESRGAN / SPAN）在 DirectML 下用 1024x1024 可把 764-904x1200-1320
+        # 压到 ~294ms、1125x1600 压到 ~582ms（比 512 瓦片快 4 倍以上）。
+        if backend == AJI_IMG_DIRECTML and "FDAT" not in name and "_DAT" not in name:
+            return (1024, 1024, 64)
+        return (512, 512, 64)
+
+    @staticmethod
+    def _model_slot(path: str) -> str:
+        name = os.path.basename(path).upper()
+        if "ILLUSTRATION" in name or "FDAT" in name or "_DAT" in name:
+            return "color"
+        return "gray"
+
+    def _release_model(self, path: str) -> None:
+        item = self.models.pop(path, None)
+        if item is not None:
+            handle, _ = item
+            ptr = c_void_p(handle)
+            self.lib.aji_img_release(byref(ptr))
+        for slot, spath in list(self._slot_paths.items()):
+            if spath == path:
+                self._slot_paths.pop(slot, None)
+
     def load_model(self, path: str):
         cached = self.models.get(path)
         if cached:
             return cached
-        mp = AjiModelParams(onnx_path=path.encode("utf-8"), tile_w=0, tile_h=0, overlap=0, flags=0)
+        # 双槽位常驻缓存：最多同时保留 1 个黑白模型（1024 瓦片 ~4.4 GB）+ 1 个彩页模型（512 瓦片 ~0.6 GB）。
+        # 切换同槽位分辨率前先释放旧模型，避免 DirectML 提交内存叠加到数十 GB。
+        slot = self._model_slot(path)
+        old_path = self._slot_paths.get(slot)
+        if old_path and old_path != path:
+            self._release_model(old_path)
+        tw, th, ov = self._tile_params_for_model(path, self.backend)
+        mp = AjiModelParams(onnx_path=path.encode("utf-8"), tile_w=tw, tile_h=th, overlap=ov, flags=0)
         handle = self.lib.aji_img_load(self.ctx, byref(mp))
         if not handle:
             err = self.lib.aji_img_last_error(self.ctx)
@@ -209,6 +245,7 @@ class AjiEngine:
         info = AjiModelInfo()
         self.lib.aji_img_model_info_get(handle, byref(info))
         self.models[path] = (handle, info)
+        self._slot_paths[slot] = path
         return handle, info
 
     def upscale(self, model_path: str, im: Image.Image, cancel_event: threading.Event, on_progress=None, gray: bool = False):
@@ -248,11 +285,17 @@ class AjiEngine:
             raise RuntimeError("超分失败: " + (err.decode(errors="replace") if err else str(rc)))
         return Image.frombytes("L" if gray else "RGB", (sw, sh), bytes(out)), info
 
-    def close(self):
+    def release_all_models(self) -> int:
+        count = len(self.models)
         for handle, _ in self.models.values():
             ptr = c_void_p(handle)
             self.lib.aji_img_release(byref(ptr))
         self.models.clear()
+        self._slot_paths.clear()
+        return count
+
+    def close(self):
+        self.release_all_models()
         if self.ctx:
             ptr = c_void_p(self.ctx)
             self.lib.aji_img_destroy(byref(ptr))
@@ -392,7 +435,9 @@ def pick_model(models: list[str], is_gray: bool, height: int) -> str | None:
             or find("MangaJaNai")
         )
     return (
-        find("IllustrationJaNai_V3denoise_FDAT_M")
+        find("IllustrationJaNai_V3denoise_SPAN_S")
+        or find("SPAN_S")
+        or find("IllustrationJaNai_V3denoise_FDAT_M")
         or find("IllustrationJaNai_V3denoise")
         or find("IllustrationJaNai")
     )

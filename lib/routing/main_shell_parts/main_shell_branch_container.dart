@@ -30,6 +30,7 @@ class _AnimatedBranchContainer extends StatefulWidget {
 class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
     with SingleTickerProviderStateMixin {
   static const _duration = kTabScrollDuration;
+  static const _tapSwitchDuration = Duration(milliseconds: 150);
 
   /// 与旧行为一致的甩动翻页速度阈值（px/s）。
   static const _flingVelocity = 400.0;
@@ -244,7 +245,7 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
       begin: 0,
       end: 1,
     ).chain(CurveTween(curve: Curves.easeOut)).animate(_controller);
-    _controller.duration = _reduceMotion ? Duration.zero : _duration;
+    _controller.duration = _reduceMotion ? Duration.zero : _tapSwitchDuration;
     if (_reduceMotion) {
       _controller.value = 1;
     } else {
@@ -511,7 +512,12 @@ class _AnimatedBranchContainerState extends State<_AnimatedBranchContainer>
               ignoring: !isLogical,
               child: Opacity(
                 opacity: opacity,
-                child: RepaintBoundary(child: widget.children[index]),
+                child: RepaintBoundary(
+                  child: ColoredBox(
+                    color: Theme.of(context).scaffoldBackgroundColor,
+                    child: widget.children[index],
+                  ),
+                ),
               ),
             ),
           ),

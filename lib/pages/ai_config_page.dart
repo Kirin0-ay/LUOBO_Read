@@ -15,6 +15,7 @@ import '../theme/app_spacing.dart';
 import '../utils/network_error.dart';
 import '../utils/toast.dart';
 
+import '../widgets/liquid_ui_controls.dart';
 part 'ai_config/ai_config_bubbles.dart';
 part 'ai_config/ai_config_models.dart';
 part 'ai_config/ai_config_provider_dialogs.dart';

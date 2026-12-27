@@ -108,6 +108,7 @@ void upscaleWorkerMain(SendPort mainSend) {
 const int _ajiImageApiVersion = 1;
 const int _ajiImgTensorRt = 1;
 const int _ajiImgDirectMl = 2;
+const int _ajiImgVulkan = 4;
 
 final class _AjiImgDevice extends ffi.Struct {
   @ffi.Uint64()
@@ -230,6 +231,7 @@ class _FfiEngine {
   late final int Function(ffi.Pointer<ffi.Uint16>) _setDllDirectory;
 
   ffi.Pointer<ffi.Void> _ctx = ffi.nullptr;
+  int _backend = 0;
 
   // bound symbols
   late final int Function(int, ffi.Pointer<_AjiImgDevice>, int) _enumDevices;
@@ -259,6 +261,7 @@ class _FfiEngine {
   late final void Function(ffi.Pointer<ffi.Void>) _destroy;
 
   final Map<String, _LoadedModel> _models = {};
+  final Map<String, String> _slotPaths = {};
   List<String>? _modelPaths;
 
   void _init() {
@@ -290,9 +293,9 @@ class _FfiEngine {
       ffi.sizeOf<_AjiCreateParams>(),
     ).cast<_AjiCreateParams>();
     final errPtr = _malloc(512).cast<ffi.Uint8>();
-    String lastError = '没有可用的 GPU 后端（TensorRT / DirectML 都不可用）';
+    String lastError = '没有可用的 GPU 后端（TensorRT / Vulkan / DirectML 都不可用）';
     try {
-      for (final backend in [_ajiImgTensorRt, _ajiImgDirectMl]) {
+      for (final backend in [_ajiImgTensorRt, _ajiImgDirectMl, _ajiImgVulkan]) {
         if (_enumDevices(backend, ffi.nullptr, 0) <= 0) continue;
         paramsPtr.ref
           ..apiVersion = _ajiImageApiVersion
@@ -306,6 +309,7 @@ class _FfiEngine {
         final ctx = _create(paramsPtr, errPtr, 512);
         if (ctx != ffi.nullptr) {
           _ctx = ctx;
+          _backend = backend;
           break;
         }
         final msg = _readCString(errPtr, 512);
@@ -398,6 +402,7 @@ class _FfiEngine {
         _release(holder.cast<ffi.Void>());
       }
       _models.clear();
+      _slotPaths.clear();
       if (_ctx != ffi.nullptr) {
         holder.value = _ctx.address;
         _destroy(holder.cast<ffi.Void>());
@@ -508,7 +513,9 @@ class _FfiEngine {
           find('MangaJaNai_1200p') ??
           find('MangaJaNai');
     }
-    return find('IllustrationJaNai_V3denoise_FDAT_M') ??
+    return find('IllustrationJaNai_V3denoise_SPAN_S') ??
+        find('SPAN_S') ??
+        find('IllustrationJaNai_V3denoise_FDAT_M') ??
         find('IllustrationJaNai_V3denoise') ??
         find('IllustrationJaNai');
   }
@@ -527,11 +534,36 @@ class _FfiEngine {
       pathPtr.asTypedList(pathBytes.length + 1)
         ..setAll(0, pathBytes)
         ..[pathBytes.length] = 0;
+      final upperName = p.basename(path).toUpperCase();
+      final slot =
+          (upperName.contains('ILLUSTRATION') ||
+              upperName.contains('FDAT') ||
+              upperName.contains('_DAT'))
+          ? 'color'
+          : 'gray';
+      final oldPath = _slotPaths[slot];
+      if (oldPath != null && oldPath != path) {
+        final oldModel = _models.remove(oldPath);
+        _slotPaths.remove(slot);
+        if (oldModel != null) {
+          final holder = _malloc(ffi.sizeOf<ffi.Uint64>()).cast<ffi.Uint64>();
+          try {
+            holder.value = oldModel.handle.address;
+            _release(holder.cast<ffi.Void>());
+          } finally {
+            _free(holder.cast<ffi.Void>());
+          }
+        }
+      }
+      final use1024 = _backend == _ajiImgDirectMl &&
+          !upperName.contains('FDAT') &&
+          !upperName.contains('_DAT');
+      final tile = use1024 ? 1024 : 512;
       paramsPtr.ref
         ..onnxPath = pathPtr
-        ..tileW = 0
-        ..tileH = 0
-        ..overlap = 0
+        ..tileW = tile
+        ..tileH = tile
+        ..overlap = 64
         ..flags = 0;
       handle = _load(_ctx, paramsPtr);
       if (handle == ffi.nullptr) {
@@ -548,6 +580,7 @@ class _FfiEngine {
       );
       final loaded = _LoadedModel(handle, info);
       _models[path] = loaded;
+      _slotPaths[slot] = path;
       return loaded;
     } catch (_) {
       if (handle != ffi.nullptr) {

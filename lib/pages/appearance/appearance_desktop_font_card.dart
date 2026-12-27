@@ -77,63 +77,82 @@ class _DesktopFontCardState extends State<_DesktopFontCard> {
     final current = widget.user.desktopFontFamily;
     final hasCustom = current.isNotEmpty;
 
-    return Card(
-      color: cs.surfaceBright,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.font_download_outlined, color: cs.onSurfaceVariant),
-                const SizedBox(width: AppSpacing.lg),
-                Text(l10n.appearanceDesktopFont),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Material(
-              color: cs.surface,
-              borderRadius: AppRadius.mdR,
-              child: InkWell(
+    final isDark = cs.brightness == Brightness.dark;
+
+    return SettingTileGroup(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const _AppearanceIconBox(
+                    child: Icon(Icons.font_download_outlined),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Text(
+                    l10n.appearanceDesktopFont,
+                    style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Material(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : Colors.white.withValues(alpha: 0.62),
                 borderRadius: AppRadius.mdR,
-                onTap: _applying ? null : _pickFont,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: AppRadius.mdR,
-                    border: Border.all(color: cs.outlineVariant),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          hasCustom ? current : l10n.appearanceSystemDefault,
-                          style: tt.bodyMedium?.copyWith(
-                            fontFamily: hasCustom ? current : null,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  borderRadius: AppRadius.mdR,
+                  onTap: _applying ? null : _pickFont,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: AppRadius.mdR,
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.12)
+                            : cs.outlineVariant.withValues(alpha: 0.55),
+                        width: 0.8,
                       ),
-                      if (_applying)
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      else
-                        Icon(Icons.arrow_drop_down, color: cs.onSurfaceVariant),
-                    ],
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            hasCustom ? current : l10n.appearanceSystemDefault,
+                            style: tt.bodyMedium?.copyWith(
+                              fontFamily: hasCustom ? current : null,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (_applying)
+                          const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        else
+                          Icon(
+                            Icons.arrow_drop_down,
+                            color: cs.onSurfaceVariant,
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }

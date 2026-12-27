@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="whitePageGrad" x1="15%" y1="15%" x2="92%" y2="85%">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="72%" stop-color="#F6F7FB"/>
+      <stop offset="100%" stop-color="#DCE0EC"/>
+    </linearGradient>
+    <linearGradient id="pinkTopGrad" x1="20%" y1="10%" x2="90%" y2="85%">
+      <stop offset="0%" stop-color="#FF9EB6"/>
+      <stop offset="55%" stop-color="#F784A3"/>
+      <stop offset="100%" stop-color="#EE7294"/>
+    </linearGradient>
+    <linearGradient id="pinkFoldGrad" x1="15%" y1="90%" x2="88%" y2="15%">
+      <stop offset="0%" stop-color="#D95B82"/>
+      <stop offset="48%" stop-color="#E56A90"/>
+      <stop offset="100%" stop-color="#F27FA0"/>
+    </linearGradient>
+    <clipPath id="pinkClip">
+      <path d="M 962.56 122.51 C 827.90 260.03, 588.12 219.71, 501.41 416.65 C 427.66 562.19, 458.53 758.35, 512.62 901.49 C 551.51 698.70, 809.72 728.06, 884.04 564.97 C 917.26 420.40, 935.80 269.76, 962.56 122.51 Z"/>
+    </clipPath>
+  </defs>
+  <path d="M 61.44 122.51 C 82.65 254.55, 106.05 385.67, 127.50 517.61 C 143.13 703.90, 369.11 671.17, 457.78 804.27 C 420.57 665.26, 420.08 493.81, 496.42 373.03 C 390.05 216.27, 185.81 253.03, 61.44 122.51 Z" fill="url(#whitePageGrad)"/>
+  <path d="M 962.56 122.51 C 827.90 260.03, 588.12 219.71, 501.41 416.65 C 427.66 562.19, 458.53 758.35, 512.62 901.49 C 551.51 698.70, 809.72 728.06, 884.04 564.97 C 917.26 420.40, 935.80 269.76, 962.56 122.51 Z" fill="url(#pinkTopGrad)"/>
+  <path d="M 936.39 267.09 C 873.56 419.90, 685.66 420.87, 584.91 543.78 C 515.68 661.88, 455.94 788.65, 511.38 901.49 C 552.81 745.71, 719.56 706.39, 835.43 638.51 C 923.30 543.74, 908.04 385.38, 936.39 267.09 Z" fill="url(#pinkFoldGrad)" clip-path="url(#pinkClip)"/>
+</svg>

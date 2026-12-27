@@ -14,6 +14,7 @@ import 'device_sync_service.dart';
 import 'download_manager.dart';
 import 'local_image_upscale.dart';
 import 'local_page_transcode.dart';
+import 'upscale_service.dart';
 
 /// 电脑端内置的本地漫画书库 HTTP 服务。
 ///
@@ -38,6 +39,7 @@ class LocalLibraryServer extends ChangeNotifier {
   static const int defaultPort = 8766;
   static const String tokenStorageKey = 'local_library_token_v1';
   static const int _maxPrefetchItems = 50;
+  static const int _webpPrefetchConcurrency = 3;
 
   HttpServer? _server;
   String _token = '';
@@ -47,7 +49,28 @@ class LocalLibraryServer extends ChangeNotifier {
   List<_LocalPrefetchTarget> _prefetchTargets = const <_LocalPrefetchTarget>[];
   final Set<String> _prefetchDone = <String>{};
   bool _prefetchUpscale = false;
-  bool _prefetchRunning = false;
+  int? _prefetchMaxWidth;
+  bool _prefetchRaw = false;
+  bool _prefetchRemoveWatermark = false;
+  int _prefetchWorkers = 0;
+  String _prefetchComicPathWord = '';
+  int _prefetchGeneration = 0;
+
+  /// 判断来访客户端地址是否属于局域网/本机回环（排除 Tailscale 100.64.0.0/10 与公网）。
+  @visibleForTesting
+  static bool isLanRemoteAddress(InternetAddress? address) {
+    if (address == null) return false;
+    if (address.isLoopback) return true;
+    if (address.type == InternetAddressType.IPv4) {
+      final ip = address.rawAddress;
+      if (ip.length == 4) {
+        if (ip[0] == 10) return true;
+        if (ip[0] == 192 && ip[1] == 168) return true;
+        if (ip[0] == 172 && ip[1] >= 16 && ip[1] <= 31) return true;
+      }
+    }
+    return false;
+  }
 
   bool get running => _server != null;
   int? get port => _port;
@@ -219,6 +242,21 @@ class LocalLibraryServer extends ChangeNotifier {
           HttpStatus.ok,
           await collectDeviceSyncState(),
         );
+        unawaited(DeviceSyncService().mirrorToLocalUpscaleIfRunning());
+        return;
+      }
+      if (route[0] == 'cancel') {
+        if (request.method != 'POST') {
+          await _sendJson(response, HttpStatus.methodNotAllowed, {
+            'error': 'method_not_allowed',
+          });
+          return;
+        }
+        try {
+          await request.drain<void>().timeout(const Duration(seconds: 3));
+        } catch (_) {}
+        _cancelUpscaleWork();
+        await _sendJson(response, HttpStatus.ok, {'status': 'cancelled'});
         return;
       }
       if (route[0] == 'prefetch') {
@@ -278,7 +316,29 @@ class LocalLibraryServer extends ChangeNotifier {
             if (items.length >= _maxPrefetchItems) break;
           }
         }
-        _setPrefetchWindow(items, upscale: payload['upscale'] == true);
+        if (payload['cancel'] == true || items.isEmpty) {
+          _cancelUpscaleWork();
+          await _sendJson(response, HttpStatus.accepted, {
+            'status': 'cancelled',
+            'count': 0,
+          });
+          return;
+        }
+        final maxWValue = payload['maxW'];
+        final maxW = LocalPageTranscoder.normalizeMaxWidth(
+          maxWValue is int
+              ? maxWValue
+              : int.tryParse(maxWValue?.toString() ?? ''),
+        );
+        final raw = payload['raw'] == true;
+        final removeWatermark = payload['rmwm'] == true;
+        _setPrefetchWindow(
+          items,
+          upscale: payload['upscale'] == true,
+          maxWidth: maxW,
+          raw: raw,
+          removeWatermark: removeWatermark,
+        );
         await _sendJson(response, HttpStatus.accepted, {
           'status': 'queued',
           'count': items.length,
@@ -337,7 +397,23 @@ class LocalLibraryServer extends ChangeNotifier {
             });
             return;
           }
-          await _sendPage(response, route[1], route[2], index);
+          final pageQuery = request.uri.queryParameters;
+          final rawMode = pageQuery['raw'] == '1';
+          final maxW = LocalPageTranscoder.normalizeMaxWidth(
+            int.tryParse(pageQuery['maxW'] ?? ''),
+          );
+          final isLan = isLanRemoteAddress(
+            request.connectionInfo?.remoteAddress,
+          );
+          await _sendPage(
+            response,
+            route[1],
+            route[2],
+            index,
+            raw: rawMode,
+            maxWidth: maxW,
+            isLan: isLan,
+          );
         case 'upscaled':
           if (route.length < 4) {
             await _sendJson(response, HttpStatus.notFound, {
@@ -352,12 +428,18 @@ class LocalLibraryServer extends ChangeNotifier {
             });
             return;
           }
+          final upscaledQuery = request.uri.queryParameters;
+          final upscaledMaxW = LocalPageTranscoder.normalizeMaxWidth(
+            int.tryParse(upscaledQuery['maxW'] ?? ''),
+          );
           await _sendUpscaledPage(
             response,
             route[1],
             route[2],
             index,
-            lowPriority: request.uri.queryParameters['priority'] == '1',
+            lowPriority: upscaledQuery['priority'] == '1',
+            maxWidth: upscaledMaxW,
+            removeWatermark: upscaledQuery['rmwm'] == '1',
           );
         default:
           await _sendJson(response, HttpStatus.notFound, {
@@ -587,34 +669,10 @@ class LocalLibraryServer extends ChangeNotifier {
     HttpResponse response,
     String pathWord,
     String chapterUuid,
-    int index,
-  ) async {
-    final downloads = _downloads;
-    await downloads.init();
-    final detail = await downloads.getDownloadedChapterDetail(
-      pathWord,
-      chapterUuid,
-    );
-    if (detail == null || index >= detail.contents.length) {
-      await _sendJson(response, HttpStatus.notFound, {'error': 'not_found'});
-      return;
-    }
-    final source = detail.contents[index];
-    if (source.isEmpty) {
-      await _sendJson(response, HttpStatus.notFound, {'error': 'not_found'});
-      return;
-    }
-    final original = await LocalImageSource.readBytes(source);
-    final bytes = await LocalPageTranscoder.optimize(source, original);
-    await _sendBytes(response, bytes, source);
-  }
-
-  Future<void> _sendUpscaledPage(
-    HttpResponse response,
-    String pathWord,
-    String chapterUuid,
     int index, {
-    required bool lowPriority,
+    bool raw = false,
+    int? maxWidth,
+    bool isLan = false,
   }) async {
     final downloads = _downloads;
     await downloads.init();
@@ -631,41 +689,180 @@ class LocalLibraryServer extends ChangeNotifier {
       await _sendJson(response, HttpStatus.notFound, {'error': 'not_found'});
       return;
     }
-    final bytes = await loadLocalPageBytes(
+    // 局域网或显式 raw=1：命中已转码缓存则直出，未命中时直接返回原图字节，
+    // 避免在纯 Dart WebP 编码上阻塞 300-800ms。
+    if (raw || (maxWidth == null && isLan)) {
+      final cached = await LocalPageTranscoder.readCached(source);
+      if (cached != null) {
+        await _sendBytes(response, cached, source);
+        return;
+      }
+      final original = await LocalImageSource.readBytes(source);
+      await _sendBytes(response, original, source);
+      return;
+    }
+    final targetQuality = maxWidth != null
+        ? LocalPageTranscoder.remoteQuality
+        : LocalPageTranscoder.quality;
+    final cached = await LocalPageTranscoder.readCached(
+      source,
+      maxWidth: maxWidth,
+      quality: targetQuality,
+    );
+    if (cached != null) {
+      await _sendBytes(response, cached, source);
+      return;
+    }
+    final original = await LocalImageSource.readBytes(source);
+    final bytes = await LocalPageTranscoder.optimize(
+      source,
+      original,
+      maxWidth: maxWidth,
+      quality: targetQuality,
+    );
+    await _sendBytes(response, bytes, source);
+  }
+
+  Future<void> _sendUpscaledPage(
+    HttpResponse response,
+    String pathWord,
+    String chapterUuid,
+    int index, {
+    required bool lowPriority,
+    int? maxWidth,
+    bool removeWatermark = false,
+  }) async {
+    final downloads = _downloads;
+    await downloads.init();
+    final detail = await downloads.getDownloadedChapterDetail(
+      pathWord,
+      chapterUuid,
+    );
+    if (detail == null || index >= detail.contents.length) {
+      await _sendJson(response, HttpStatus.notFound, {'error': 'not_found'});
+      return;
+    }
+    final source = detail.contents[index];
+    if (source.isEmpty) {
+      await _sendJson(response, HttpStatus.notFound, {'error': 'not_found'});
+      return;
+    }
+    final upscaleCacheKey = removeWatermark
+        ? '$source#upscaled#rmwm1'
+        : '$source#upscaled';
+    if (maxWidth != null) {
+      final cachedScaled = await LocalPageTranscoder.readCached(
+        upscaleCacheKey,
+        maxWidth: maxWidth,
+        quality: LocalPageTranscoder.remoteQuality,
+      );
+      if (cachedScaled != null) {
+        await _sendBytes(response, cachedScaled, source);
+        return;
+      }
+    }
+    if (_prefetchComicPathWord.isNotEmpty &&
+        _prefetchComicPathWord != pathWord) {
+      _cancelUpscaleWork();
+    }
+    _prefetchComicPathWord = pathWord;
+    if (LocalUpscaleSession.activeToken <= 0) {
+      LocalUpscaleSession.begin();
+    }
+    var bytes = await loadLocalPageBytes(
       source,
       upscale: true,
       lowPriority: lowPriority,
+      removeWatermark: removeWatermark,
     );
+    if (maxWidth != null) {
+      bytes = await LocalPageTranscoder.optimize(
+        upscaleCacheKey,
+        bytes,
+        maxWidth: maxWidth,
+        quality: LocalPageTranscoder.remoteQuality,
+      );
+    }
     await _sendBytes(response, bytes, source);
+  }
+
+  void _cancelUpscaleWork() {
+    _prefetchGeneration++;
+    _prefetchTargets = const <_LocalPrefetchTarget>[];
+    _prefetchDone.clear();
+    _prefetchComicPathWord = '';
+    _prefetchUpscale = false;
+    final active = LocalUpscaleSession.activeToken;
+    if (active > 0) {
+      LocalUpscaleSession.cancel(active);
+    }
+    unawaited(UpscaleService.cancelServerUpscale(localOnly: true));
   }
 
   void _setPrefetchWindow(
     List<_LocalPrefetchTarget> items, {
     required bool upscale,
+    int? maxWidth,
+    bool raw = false,
+    bool removeWatermark = false,
   }) {
+    final incomingPathWord = items.isNotEmpty ? items.first.pathWord : '';
+    final comicSwitched =
+        _prefetchComicPathWord.isNotEmpty &&
+        incomingPathWord.isNotEmpty &&
+        _prefetchComicPathWord != incomingPathWord;
+    final upscaleDisabled = _prefetchUpscale && !upscale;
+    if (upscaleDisabled || (comicSwitched && (_prefetchUpscale || upscale))) {
+      _cancelUpscaleWork();
+    }
+    if (upscale && LocalUpscaleSession.activeToken <= 0) {
+      LocalUpscaleSession.begin();
+    }
+    if (_prefetchUpscale != upscale ||
+        _prefetchMaxWidth != maxWidth ||
+        _prefetchRaw != raw ||
+        _prefetchRemoveWatermark != removeWatermark) {
+      _prefetchDone.clear();
+    }
     final keys = items.map((item) => item.key).toSet();
     _prefetchDone.removeWhere((key) => !keys.contains(key));
     _prefetchTargets = List<_LocalPrefetchTarget>.unmodifiable(items);
+    _prefetchComicPathWord = incomingPathWord;
     _prefetchUpscale = upscale;
-    if (items.isEmpty || _prefetchRunning) return;
-    _prefetchRunning = true;
-    unawaited(_runPrefetchLoop());
+    _prefetchMaxWidth = maxWidth;
+    _prefetchRaw = raw;
+    _prefetchRemoveWatermark = removeWatermark;
+    if (items.isEmpty) return;
+    // 局域网非超分直出原图，不需要电脑后台耗 CPU 预转 WebP。
+    if (!upscale && raw) return;
+    final maxWorkers = upscale ? 1 : _webpPrefetchConcurrency;
+    while (_prefetchWorkers < maxWorkers) {
+      _prefetchWorkers++;
+      unawaited(_runPrefetchLoop());
+    }
   }
 
   Future<void> _runPrefetchLoop() async {
+    final generation = _prefetchGeneration;
     try {
-      while (true) {
+      while (_prefetchGeneration == generation) {
         _LocalPrefetchTarget? next;
         for (final target in _prefetchTargets) {
           if (_prefetchDone.contains(target.key)) continue;
           next = target;
           break;
         }
-        if (next == null) break;
+        if (next == null || _prefetchGeneration != generation) break;
         final target = next;
         _prefetchDone.add(target.key);
         try {
-          await _prefetchOne(target, upscale: _prefetchUpscale);
+          await _prefetchOne(
+            target,
+            upscale: _prefetchUpscale,
+            maxWidth: _prefetchMaxWidth,
+            raw: _prefetchRaw,
+            removeWatermark: _prefetchRemoveWatermark,
+          );
         } catch (error, stack) {
           unawaited(
             AppLogger.instance.recordWarning(
@@ -677,13 +874,16 @@ class LocalLibraryServer extends ChangeNotifier {
         }
       }
     } finally {
-      _prefetchRunning = false;
+      _prefetchWorkers--;
     }
   }
 
   Future<void> _prefetchOne(
     _LocalPrefetchTarget target, {
     required bool upscale,
+    int? maxWidth,
+    bool raw = false,
+    bool removeWatermark = false,
   }) async {
     final downloads = _downloads;
     await downloads.init();
@@ -695,12 +895,51 @@ class LocalLibraryServer extends ChangeNotifier {
     final source = detail.contents[target.index];
     if (source.isEmpty) return;
     if (upscale) {
+      final upscaleCacheKey = removeWatermark
+          ? '$source#upscaled#rmwm1'
+          : '$source#upscaled';
+      if (maxWidth != null &&
+          await LocalPageTranscoder.hasCached(
+            upscaleCacheKey,
+            maxWidth: maxWidth,
+            quality: LocalPageTranscoder.remoteQuality,
+          )) {
+        return;
+      }
       // 低优先级：当前页请求到来时能让位给当前页。
-      await loadLocalPageBytes(source, upscale: true, lowPriority: true);
-    } else {
-      // 不开超分时提前转成 WebP 并写入磁盘缓存，等手机翻到该页直接返回。
+      final bytes = await loadLocalPageBytes(
+        source,
+        upscale: true,
+        lowPriority: true,
+        removeWatermark: removeWatermark,
+      );
+      if (maxWidth != null) {
+        await LocalPageTranscoder.optimize(
+          upscaleCacheKey,
+          bytes,
+          maxWidth: maxWidth,
+          quality: LocalPageTranscoder.remoteQuality,
+        );
+      }
+    } else if (!raw) {
+      // 外网/Tailscale 不开超分时提前按目标宽度转成 WebP 并写入磁盘缓存。
+      final targetQuality = maxWidth != null
+          ? LocalPageTranscoder.remoteQuality
+          : LocalPageTranscoder.quality;
+      if (await LocalPageTranscoder.hasCached(
+        source,
+        maxWidth: maxWidth,
+        quality: targetQuality,
+      )) {
+        return;
+      }
       final original = await LocalImageSource.readBytes(source);
-      await LocalPageTranscoder.optimize(source, original);
+      await LocalPageTranscoder.optimize(
+        source,
+        original,
+        maxWidth: maxWidth,
+        quality: targetQuality,
+      );
     }
   }
 
@@ -781,7 +1020,10 @@ class LocalLibraryServer extends ChangeNotifier {
     _prefetchTargets = const <_LocalPrefetchTarget>[];
     _prefetchDone.clear();
     _prefetchUpscale = false;
-    _prefetchRunning = false;
+    _prefetchMaxWidth = null;
+    _prefetchRaw = false;
+    _prefetchRemoveWatermark = false;
+    _prefetchWorkers = 0;
   }
 }
 

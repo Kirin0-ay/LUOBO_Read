@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:ui' as ui;
 
 import 'package:archive/archive.dart';
+import 'package:charset/charset.dart' show gbk;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
@@ -51,13 +53,84 @@ abstract final class ComicArchiveSource {
   }
 }
 
+String _normalizeArchiveEntryPath(String name) {
+  var normalized = name.replaceAll('\\', '/');
+  while (normalized.startsWith('/')) {
+    normalized = normalized.substring(1);
+  }
+  return normalized;
+}
+
+String _asciiPathSkeleton(String path) {
+  final normalized = _normalizeArchiveEntryPath(path);
+  final buffer = StringBuffer();
+  var inWild = false;
+  for (final unit in normalized.codeUnits) {
+    if (unit >= 0x20 && unit <= 0x7E) {
+      buffer.writeCharCode(unit);
+      inWild = false;
+    } else if (!inWild) {
+      buffer.write('*');
+      inWild = true;
+    }
+  }
+  return buffer.toString();
+}
+
+Iterable<String> _archiveEntryNameVariants(String rawName) sync* {
+  final normalized = _normalizeArchiveEntryPath(rawName);
+  yield normalized;
+  if (normalized.codeUnits.every((c) => c <= 0xFF)) {
+    final rawBytes = Uint8List.fromList(normalized.codeUnits);
+    try {
+      final decodedGbk = _normalizeArchiveEntryPath(
+        gbk.decode(rawBytes, allowMalformed: true),
+      );
+      if (decodedGbk != normalized) yield decodedGbk;
+    } catch (_) {}
+    try {
+      final decodedUtf8 = _normalizeArchiveEntryPath(
+        utf8.decode(rawBytes, allowMalformed: true),
+      );
+      if (decodedUtf8 != normalized) yield decodedUtf8;
+    } catch (_) {}
+  }
+}
+
 Uint8List? _readArchiveEntry(String zipPath, String entryName) {
   final input = InputFileStream(zipPath);
   try {
     final archive = ZipDecoder().decodeStream(input);
+    final files = <ArchiveFile>[];
     for (final entry in archive.files) {
-      if (entry.isFile && entry.name == entryName) {
+      if (!entry.isFile) continue;
+      if (entry.name == entryName) {
         return entry.readBytes();
+      }
+      files.add(entry);
+    }
+    final targetVariants = _archiveEntryNameVariants(entryName).toSet();
+    for (final entry in files) {
+      for (final variant in _archiveEntryNameVariants(entry.name)) {
+        if (targetVariants.contains(variant)) {
+          return entry.readBytes();
+        }
+      }
+    }
+    // 兜底处理 GBK/CP936 压缩包经 URI 编解码后出现的替换字符：仅当 ASCII 骨架唯一匹配时返回。
+    final targetSkeleton = _asciiPathSkeleton(entryName);
+    if (targetSkeleton.contains('*')) {
+      ArchiveFile? matched;
+      var count = 0;
+      for (final entry in files) {
+        if (_asciiPathSkeleton(entry.name) == targetSkeleton) {
+          matched = entry;
+          count++;
+          if (count > 1) break;
+        }
+      }
+      if (count == 1 && matched != null) {
+        return matched.readBytes();
       }
     }
     return null;
@@ -120,6 +193,7 @@ abstract final class RemoteComicSource {
       if (activeBase.isNotEmpty) {
         targetUrl = rewriteRemoteLibraryUrl(url, activeBase);
       }
+      targetUrl = RemoteLibraryEndpoints.decorateDeliveryUrl(targetUrl);
     }
 
     Future<Uint8List> perform(String target, int attempts) async {
@@ -158,7 +232,9 @@ abstract final class RemoteComicSource {
       final failedBase = activeBase.isNotEmpty ? activeBase : targetUrl;
       final next = await RemoteLibraryEndpoints.onRequestFailed(failedBase);
       if (next.isEmpty) rethrow;
-      final retryUrl = rewriteRemoteLibraryUrl(url, next);
+      final retryUrl = RemoteLibraryEndpoints.decorateDeliveryUrl(
+        rewriteRemoteLibraryUrl(url, next),
+      );
       if (retryUrl == targetUrl) rethrow;
       try {
         return await perform(retryUrl, 1);

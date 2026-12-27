@@ -2,9 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../utils/adaptive_motion.dart';
+import 'studio_motion.dart';
 
 /// 「最多显示 N 个字符」对应的宽度上限。
 ///
@@ -276,67 +276,69 @@ class _SelectTileState<T> extends State<SelectTile<T>> {
                 // 默认与触发器等宽；设了字符上限时按「最长标签（封顶后）」定宽，
                 // 但不比触发器窄，短列表仍保持原有的等宽观感。
                 width: geometry.width,
-                child: Material(
-                  elevation: 4,
+                child: StudioGlassSurface(
                   borderRadius: BorderRadius.circular(12),
-                  clipBehavior: Clip.antiAlias,
-                  color: cs.surfaceContainerHigh,
-                  // 选项多时按触发器到屏幕边缘的可用空间封顶，菜单内部滚动。
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: _menuMaxHeight(openUpward),
-                    ),
-                    child: SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final item in widget.items)
-                            InkWell(
-                              onTap: () {
-                                widget.onChanged(item.value);
-                                _dismissMenu();
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 12,
-                                ),
-                                child: Row(
-                                  children: [
-                                    if (item.icon != null) ...[
-                                      Icon(
-                                        item.icon,
-                                        size: 18,
-                                        color:
-                                            item.color ??
-                                            (item.value == widget.value
-                                                ? cs.primary
-                                                : cs.onSurfaceVariant),
-                                      ),
-                                      const SizedBox(width: 10),
-                                    ],
-                                    Expanded(
-                                      child: Text(
-                                        item.label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: tt.bodyMedium?.copyWith(
+                  sigma: 20,
+                  child: Material(
+                    color: Colors.transparent,
+                    // 选项多时按触发器到屏幕边缘的可用空间封顶，菜单内部滚动。
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: _menuMaxHeight(openUpward),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (final item in widget.items)
+                              InkWell(
+                                onTap: () {
+                                  widget.onChanged(item.value);
+                                  _dismissMenu();
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 12,
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      if (item.icon != null) ...[
+                                        Icon(
+                                          item.icon,
+                                          size: 18,
                                           color:
                                               item.color ??
                                               (item.value == widget.value
                                                   ? cs.primary
-                                                  : cs.onSurface),
-                                          fontWeight: item.value == widget.value
-                                              ? FontWeight.w600
-                                              : null,
+                                                  : cs.onSurfaceVariant),
+                                        ),
+                                        const SizedBox(width: 10),
+                                      ],
+                                      Expanded(
+                                        child: Text(
+                                          item.label,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: tt.bodyMedium?.copyWith(
+                                            color:
+                                                item.color ??
+                                                (item.value == widget.value
+                                                    ? cs.primary
+                                                    : cs.onSurface),
+                                            fontWeight:
+                                                item.value == widget.value
+                                                ? FontWeight.w600
+                                                : null,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -360,6 +362,7 @@ class _SelectTileState<T> extends State<SelectTile<T>> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = cs.brightness == Brightness.dark;
     final tt = Theme.of(context).textTheme;
     final label =
         widget.items
@@ -367,41 +370,40 @@ class _SelectTileState<T> extends State<SelectTile<T>> {
             .map((i) => i.pillLabel)
             .firstOrNull ??
         '';
-    // 可选外观覆盖:默认仍是 tonal 叠色胶囊,调用方可换成带图标/描边的徽标样式。
+    // 现代克制触发器：中性分层底色 + 10px 圆角，去臃肿大胶囊感。
     final background =
         widget.backgroundColor ??
-        Color.alphaBlend(
-          cs.primary.withValues(alpha: 0.08),
-          cs.surfaceContainerHighest,
-        );
-    final foreground = widget.foregroundColor ?? tt.bodyMedium?.color;
+        cs.surfaceContainerHighest.withValues(alpha: isDark ? 0.65 : 0.75);
+    final foreground = widget.foregroundColor ?? cs.onSurface;
+    final triggerRadius = BorderRadius.circular(10);
 
     return CompositedTransformTarget(
       link: _layerLink,
       child: Material(
-        // tonalElevation 4 的近似：容器色上叠一层低透明度 primary。
         color: background,
         shape: RoundedRectangleBorder(
-          borderRadius: AppRadius.fullR,
-          side: widget.borderSide ?? BorderSide.none,
+          borderRadius: triggerRadius,
+          side:
+              widget.borderSide ??
+              BorderSide(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : cs.outlineVariant.withValues(alpha: 0.55),
+              ),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: _toggle,
-          borderRadius: AppRadius.fullR,
+          borderRadius: triggerRadius,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (widget.leadingIcon != null) ...[
-                  Icon(widget.leadingIcon, size: 18, color: foreground),
+                  Icon(widget.leadingIcon, size: 16, color: foreground),
                   const SizedBox(width: 6),
                 ],
-                // 通用硬上限 168；设了字符上限时标签跟着收窄，否则超长账号
-                // 名会把胶囊撑满 168，菜单宽度又被胶囊顶破上限。窄屏或大字号
-                // 下外围图标与内边距会先吃掉宽度，Flexible 让标签继续收缩，
-                // 而不是把整行撑破。
                 Flexible(
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
@@ -413,11 +415,15 @@ class _SelectTileState<T> extends State<SelectTile<T>> {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: tt.bodyMedium?.copyWith(color: foreground),
+                      style: tt.bodySmall?.copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: foreground,
+                      ),
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 AnimatedRotation(
                   key: ValueKey(prefersReducedMotion(context)),
                   turns: _expanded ? 0.5 : 0,
@@ -426,10 +432,8 @@ class _SelectTileState<T> extends State<SelectTile<T>> {
                     const Duration(milliseconds: 150),
                   ),
                   child: Icon(
-                    Icons.keyboard_arrow_down,
-                    size: 18,
-                    // 未传 foregroundColor 时保持改造前的 onSurfaceVariant,只
-                    // 有显式覆盖(如渠道 Beta 徽标)才换成前景色。
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 16,
                     color: widget.foregroundColor ?? cs.onSurfaceVariant,
                   ),
                 ),

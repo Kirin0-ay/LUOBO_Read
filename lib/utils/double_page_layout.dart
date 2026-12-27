@@ -31,23 +31,58 @@ class DoublePageLayout {
     this._spreadStarts,
     this.spreadCount,
     this.coverAlone,
+    this._chapterCoverAlones,
+    this._leadingSoloPages,
   );
 
   factory DoublePageLayout.fromPageCounts(
     List<int> pageCounts, {
     bool coverAlone = true,
+    Map<int, bool> chapterCoverAloneOverrides = const {},
     Set<(int, int)> widePages = const {},
+    Set<(int, int)> soloPages = const {},
     DoublePageAnchor? anchor,
   }) {
     final groups = <List<DoublePageAnchor>>[];
     final starts = <int>[];
+    final chapterCoverAlones = <int, bool>{};
+    final leadingSoloPages = <(int, int)>{};
     var total = 0;
     for (var ci = 0; ci < pageCounts.length; ci++) {
       starts.add(total);
+      final chapterCover = chapterCoverAloneOverrides[ci] ?? coverAlone;
+      chapterCoverAlones[ci] = chapterCover;
+      final chapterSoloIndices = <int>{
+        for (final entry in soloPages)
+          if (entry.$1 == ci) entry.$2,
+      };
+      // 若本章开启“首页单独显示”，且未提供显式段落单页集合，
+      // 当第 0 页本就因自身或第 1 页为横向大图而必然落单时，
+      // 将“首图单独成页”的奇偶顺延到紧随其后的首个可成对段落首图（例如第 3 页）。
+      int? effectiveCoverIndex;
+      if (chapterSoloIndices.isEmpty && chapterCover && pageCounts[ci] > 0) {
+        final p0Wide = widePages.contains((ci, 0));
+        final p1Wide = pageCounts[ci] >= 2 && widePages.contains((ci, 1));
+        if (!p0Wide && !p1Wide) {
+          effectiveCoverIndex = 0;
+        } else {
+          effectiveCoverIndex = _firstPairableSegmentStart(
+            chapterIndex: ci,
+            pages: pageCounts[ci],
+            widePages: widePages,
+          );
+        }
+      }
+      if (effectiveCoverIndex != null) {
+        chapterSoloIndices.add(effectiveCoverIndex);
+      }
+      for (final idx in chapterSoloIndices) {
+        leadingSoloPages.add((ci, idx));
+      }
       final chapterGroups = _groupsForChapter(
         chapterIndex: ci,
         pages: pageCounts[ci],
-        coverAlone: coverAlone,
+        soloIndices: chapterSoloIndices,
         widePages: widePages,
         anchorImageIndex: anchor != null && anchor.chapterIndex == ci
             ? anchor.imageIndex
@@ -63,7 +98,32 @@ class DoublePageLayout {
       List<int>.unmodifiable(starts),
       total,
       coverAlone,
+      Map<int, bool>.unmodifiable(chapterCoverAlones),
+      Set<(int, int)>.unmodifiable(leadingSoloPages),
     );
+  }
+
+  /// 查找被横向大图分隔后的首个长度 >= 2 的连续非宽图段落起点。
+  static int? _firstPairableSegmentStart({
+    required int chapterIndex,
+    required int pages,
+    required Set<(int, int)> widePages,
+  }) {
+    var i = 0;
+    while (i < pages) {
+      if (widePages.contains((chapterIndex, i))) {
+        i++;
+        continue;
+      }
+      final start = i;
+      while (i < pages && !widePages.contains((chapterIndex, i))) {
+        i++;
+      }
+      if (i - start >= 2) {
+        return start;
+      }
+    }
+    return null;
   }
 
   /// 视为「横向跨页大图」的宽高比下限（宽 / 高 ≥ 1.2 即明显横向）。
@@ -77,15 +137,28 @@ class DoublePageLayout {
   /// 整个章节链的跨页总数。
   final int spreadCount;
 
-  /// 每话第一页是否单独成页。
+  /// 默认的每话第一页是否单独成页。
   final bool coverAlone;
+
+  /// 各章节实际生效的「首图单页」状态（支持自动检测按章覆写）。
+  final Map<int, bool> _chapterCoverAlones;
+
+  /// 各章节中作为封面/段落起首单页处理的页面集合。
+  final Set<(int, int)> _leadingSoloPages;
+
+  bool isCoverAloneForChapter(int chapterIndex) =>
+      _chapterCoverAlones[chapterIndex] ?? coverAlone;
+
+  /// 该页是否作为章首/宽图后段落首图单独成页（用于决定落单槽位朝向）。
+  bool isLeadingSoloPage(int chapterIndex, int imageIndex) =>
+      _leadingSoloPages.contains((chapterIndex, imageIndex));
 
   int get chapterCount => _spreadStarts.length;
 
   static List<List<DoublePageAnchor>> _groupsForChapter({
     required int chapterIndex,
     required int pages,
-    required bool coverAlone,
+    required Set<int> soloIndices,
     required Set<(int, int)> widePages,
     int? anchorImageIndex,
   }) {
@@ -93,7 +166,7 @@ class DoublePageLayout {
     if (pages <= 0) return groups;
 
     bool isWide(int index) => widePages.contains((chapterIndex, index));
-    bool isCoverAlone(int index) => coverAlone && index == 0;
+    bool isCoverAlone(int index) => soloIndices.contains(index);
     DoublePageAnchor anchorOf(int index) =>
         (chapterIndex: chapterIndex, imageIndex: index);
 

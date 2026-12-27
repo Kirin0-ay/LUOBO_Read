@@ -31,7 +31,7 @@ import sys
 import zipfile
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "2.0.0"
 APP_NAME = "LUOBO Read"
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 RELEASE_DIR = PROJECT_ROOT / "build" / "windows" / "x64" / "runner" / "Release"
@@ -295,6 +295,7 @@ def build_setup(variant: str, staging: Path, dist_dir: Path, iscc: Path | None) 
     iss = PROJECT_ROOT / "tools" / "installer.iss"
     cmd = [
         str(iscc),
+        f"/DAppVersion={VERSION}",
         f"/DSourceDir={staging}",
         f"/DOutputDir={dist_dir}",
         f"/DOutputBaseFilename={base}",
@@ -364,6 +365,11 @@ def main() -> int:
         action="store_true",
         help="打包后保留 build/release_staging 以便排查",
     )
+    parser.add_argument(
+        "--skip-zip",
+        action="store_true",
+        help="跳过 portable.zip，仅生成 setup.exe 与 APK",
+    )
     args = parser.parse_args()
 
     nvidia_dir = Path(args.nvidia_inference_dir)
@@ -387,7 +393,8 @@ def main() -> int:
     outputs: list[Path] = []
     for variant in ("DirectML", "NVIDIA"):
         staging = stage_variant(variant, nvidia_dir if variant == "NVIDIA" else None)
-        outputs.append(build_portable_zip(variant, staging, dist_dir))
+        if not args.skip_zip:
+            outputs.append(build_portable_zip(variant, staging, dist_dir))
         setup = build_setup(variant, staging, dist_dir, iscc)
         if setup is not None:
             outputs.append(setup)

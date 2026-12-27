@@ -17,6 +17,7 @@ const Set<String> _remoteLibraryRoutes = <String>{
   'comic',
   'comics',
   'prefetch',
+  'cancel',
   'sync',
 };
 
@@ -131,6 +132,64 @@ class RemoteLibraryEndpoints {
   static Future<void>? _loading;
 
   static RemoteLibraryAddressConfig get config => _config;
+
+  /// 手机端向电脑书库请求远程/Tailscale 缩放图时的目标最大宽度（通常为 1.5x 屏宽像素）。
+  static int? targetMaxWidth;
+
+  /// 是否让电脑端在超分前直接去除原图右下角水印。
+  static bool removeWatermarkEnabled = false;
+
+  /// 判断目标地址或当前活跃连接是否处于外网/Tailscale 模式。
+  static bool isRemoteConnection(String url) {
+    if (EndpointAutoSwitcher.isTailscaleHost(url)) return true;
+    return switcher.mode == EndpointMode.remote;
+  }
+
+  /// 为电脑书库 `/page` 或 `/upscaled` 地址附加网络自适应参数：
+  /// - 局域网 `/page` 附带 `raw=1`（原图直出，避免服务端阻塞在纯 Dart WebP 转码）；
+  /// - 远程/Tailscale 附带 `maxW`（服务端先按屏宽缩放再压 WebP，大幅减小传输体积）；
+  /// - `/upscaled` 开启去水印时附带 `rmwm=1`（电脑在超分前直接清理原图水印）。
+  static String decorateDeliveryUrl(String url) {
+    if (!looksLikeRemoteLibraryUrl(url)) return url;
+    final uri = Uri.tryParse(url);
+    if (uri == null) return url;
+    final segments = uri.pathSegments;
+    if (segments.length < 3) return url;
+    final route = segments[2];
+    if (route != 'page' && route != 'upscaled') return url;
+    final isRemote = isRemoteConnection(url);
+    final params = Map<String, String>.from(uri.queryParameters);
+    if (isRemote) {
+      params.remove('raw');
+      final maxW = targetMaxWidth;
+      if (maxW != null && maxW > 0) {
+        params['maxW'] = '$maxW';
+      }
+    } else if (route == 'page') {
+      params.remove('maxW');
+      params['raw'] = '1';
+    } else {
+      params.remove('maxW');
+    }
+    if (route == 'upscaled' && removeWatermarkEnabled) {
+      params['rmwm'] = '1';
+    } else {
+      params.remove('rmwm');
+    }
+    if (params.isEmpty) {
+      return uri.hasQuery
+          ? Uri(
+              scheme: uri.scheme,
+              userInfo: uri.userInfo,
+              host: uri.host,
+              port: uri.hasPort ? uri.port : null,
+              pathSegments: uri.pathSegments,
+              fragment: uri.hasFragment ? uri.fragment : null,
+            ).toString()
+          : uri.toString();
+    }
+    return uri.replace(queryParameters: params).toString();
+  }
 
   static Future<void> _ensureLoaded() async {
     if (_loaded) return;

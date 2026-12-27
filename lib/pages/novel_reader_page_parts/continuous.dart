@@ -355,7 +355,7 @@ extension _NovelReaderContinuousPart on _NovelReaderPageState {
     final l10n = AppLocalizations.of(context)!;
     final palette = NovelReaderPalette.resolve(
       _settings,
-      MediaQuery.platformBrightnessOf(context),
+      Theme.of(context).brightness,
     );
     final message = _headSeamUnavailable
         ? l10n.novelDownloadUnavailable
@@ -394,7 +394,7 @@ extension _NovelReaderContinuousPart on _NovelReaderPageState {
     final l10n = AppLocalizations.of(context)!;
     final palette = NovelReaderPalette.resolve(
       _settings,
-      MediaQuery.platformBrightnessOf(context),
+      Theme.of(context).brightness,
     );
     final message = _seamUnavailable
         ? l10n.novelDownloadUnavailable

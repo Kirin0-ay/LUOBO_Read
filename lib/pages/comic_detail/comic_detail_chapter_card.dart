@@ -30,6 +30,7 @@ class ChapterCard extends StatefulWidget {
   final bool isLocateHighlighted;
   final bool isRead;
   final bool isDownloaded;
+  final bool desktopStyle;
   final double? progressRatio;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
@@ -43,6 +44,7 @@ class ChapterCard extends StatefulWidget {
     this.isLocateHighlighted = false,
     required this.isRead,
     required this.isDownloaded,
+    this.desktopStyle = false,
     required this.onTap,
     this.onLongPress,
     this.progressRatio,
@@ -60,88 +62,117 @@ class _ChapterCardState extends State<ChapterCard> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final tt = theme.textTheme;
-    final brightness = theme.brightness;
-    final isDark = brightness == Brightness.dark;
+    final isDark = theme.brightness == Brightness.dark;
     final hovered = _hovered && !widget.isSelected;
 
-    final Color backgroundColor;
-    final Color borderColor;
-    final double borderWidth;
     final Color foregroundColor;
     final Color subtitleColor;
+    final bool glassSelected = widget.isSelected || widget.isLastRead;
+    final Color? glassTint;
+    final Color? highlightBorder;
 
     if (widget.isSelected) {
-      backgroundColor = cs.secondaryContainer;
-      borderColor = cs.primary;
-      borderWidth = 1.4;
-      foregroundColor = cs.onSecondaryContainer;
-      subtitleColor = foregroundColor.withValues(alpha: 0.8);
-    } else if (widget.isLastRead) {
-      backgroundColor = Color.alphaBlend(
-        cs.primary.withValues(alpha: isDark ? 0.22 : 0.14),
-        cs.surfaceContainerLow,
-      );
-      borderColor = cs.primary.withValues(alpha: 0.65);
-      borderWidth = 1.2;
+      glassTint = cs.primary;
+      highlightBorder = cs.primary;
       foregroundColor = cs.primary;
-      subtitleColor = cs.primary.withValues(alpha: 0.78);
+      subtitleColor = cs.primary.withValues(alpha: 0.84);
+    } else if (widget.isLastRead) {
+      glassTint = cs.primary;
+      highlightBorder = widget.isLocateHighlighted
+          ? cs.primary
+          : cs.primary.withValues(alpha: 0.62);
+      foregroundColor = cs.primary;
+      subtitleColor = cs.primary.withValues(alpha: 0.80);
     } else if (widget.isRead) {
-      backgroundColor = Color.alphaBlend(
-        cs.primary.withValues(alpha: isDark ? 0.10 : 0.05),
-        cs.surfaceContainerLow,
-      );
-      borderColor = cs.outlineVariant.withValues(alpha: isDark ? 0.18 : 0.32);
-      borderWidth = 0.6;
-      foregroundColor = cs.onSurface.withValues(alpha: isDark ? 0.62 : 0.56);
-      subtitleColor = cs.onSurfaceVariant.withValues(
-        alpha: isDark ? 0.58 : 0.55,
-      );
+      glassTint = null;
+      highlightBorder = widget.isLocateHighlighted ? cs.primary : null;
+      foregroundColor = cs.onSurface.withValues(alpha: isDark ? 0.56 : 0.52);
+      subtitleColor = cs.onSurfaceVariant.withValues(alpha: 0.50);
     } else {
-      backgroundColor = cs.surfaceContainerLow;
-      borderColor = cs.outlineVariant.withValues(alpha: isDark ? 0.22 : 0.45);
-      borderWidth = 0.6;
+      glassTint = null;
+      highlightBorder = widget.isLocateHighlighted ? cs.primary : null;
       foregroundColor = cs.onSurface;
       subtitleColor = cs.onSurfaceVariant;
     }
 
-    final effectiveBackground = hovered
-        ? Color.alphaBlend(cs.primary.withValues(alpha: 0.06), backgroundColor)
-        : backgroundColor;
-    final effectiveBorder = hovered
-        ? cs.primary.withValues(alpha: 0.35)
-        : borderColor;
-
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedContainer(
-        duration: adaptiveDuration(context, const Duration(milliseconds: 160)),
-        curve: Curves.easeOutCubic,
-        foregroundDecoration: BoxDecoration(
-          borderRadius: AppRadius.mdR,
-          border: Border.all(
-            color: cs.primary.withValues(
-              alpha: widget.isLocateHighlighted ? 1 : 0,
-            ),
-            width: 2,
-          ),
-        ),
-        decoration: BoxDecoration(
-          color: effectiveBackground,
-          borderRadius: AppRadius.mdR,
-          border: Border.all(color: effectiveBorder, width: borderWidth),
-          boxShadow: AppShadows.sm(cs),
-        ),
-        child: Stack(
-          children: [
-            Material(
-              color: Colors.transparent,
-              borderRadius: AppRadius.mdR,
-              child: InkWell(
-                borderRadius: AppRadius.mdR,
-                onTap: widget.onTap,
-                onLongPress: widget.onLongPress,
-                child: Center(
+    final innerContent = SizedBox.expand(
+      child: Stack(
+        children: [
+          widget.desktopStyle
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              widget.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: tt.bodyMedium?.copyWith(
+                                fontSize: 14.5,
+                                color: foregroundColor,
+                                fontWeight:
+                                    widget.isLastRead || widget.isSelected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                            if (widget.subtitle case final subtitle?) ...[
+                              const SizedBox(height: 5),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.layers_outlined,
+                                    size: 13,
+                                    color: subtitleColor.withValues(alpha: 0.8),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: tt.labelSmall?.copyWith(
+                                        color: subtitleColor,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      AnimatedOpacity(
+                        duration: adaptiveDuration(
+                          context,
+                          const Duration(milliseconds: 160),
+                        ),
+                        opacity: hovered || widget.isLastRead ? 0.9 : 0.28,
+                        child: Icon(
+                          widget.isLastRead
+                              ? Icons.play_circle_fill_rounded
+                              : Icons.chevron_right_rounded,
+                          size: widget.isLastRead ? 20 : 18,
+                          color: hovered || widget.isLastRead
+                              ? cs.primary
+                              : subtitleColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : Center(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
@@ -159,7 +190,7 @@ class _ChapterCardState extends State<ChapterCard> {
                             color: foregroundColor,
                             fontWeight: widget.isLastRead || widget.isSelected
                                 ? FontWeight.bold
-                                : FontWeight.normal,
+                                : FontWeight.w500,
                           ),
                         ),
                         if (widget.subtitle case final subtitle?) ...[
@@ -179,28 +210,48 @@ class _ChapterCardState extends State<ChapterCard> {
                     ),
                   ),
                 ),
-              ),
-            ),
-            if (widget.isDownloaded)
-              const Positioned(top: 4, right: 4, child: _DownloadedBadge()),
-            if (widget.progressRatio != null)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(10),
-                  ),
-                  child: LinearProgressIndicator(
-                    minHeight: 3,
-                    value: widget.progressRatio,
-                  ),
+          if (widget.isDownloaded)
+            const Positioned(top: 4, right: 4, child: _DownloadedBadge()),
+          if (widget.progressRatio != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(14),
+                ),
+                child: LinearProgressIndicator(
+                  minHeight: 3,
+                  value: widget.progressRatio,
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
+    );
+
+    final button = LiquidGlassButton(
+      onPressed: widget.onTap,
+      onLongPress: widget.onLongPress,
+      selected: glassSelected,
+      prominent: widget.isSelected,
+      tint: glassTint,
+      foregroundColor: foregroundColor,
+      highlightBorderColor: highlightBorder,
+      padding: EdgeInsets.zero,
+      radius: 16,
+      pressedScale: widget.desktopStyle ? 1.03 : 1.06,
+      child: innerContent,
+    );
+
+    if (!widget.desktopStyle) {
+      return button;
+    }
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: button,
     );
   }
 }

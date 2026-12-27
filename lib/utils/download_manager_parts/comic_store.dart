@@ -80,8 +80,15 @@ extension DownloadManagerComicStorePart on DownloadManager {
     File? coverFile;
     try {
       coverFile = await _downloadCoverIfNeeded(pathWord, comic.cover);
-    } catch (e) {
-      debugPrint('Download comic cover failed: $e');
+    } catch (e, stack) {
+      unawaited(
+        AppLogger.instance.recordWarning(
+          'Download comic cover failed: $e',
+          stackTrace: stack,
+          source: 'download_manager.cover',
+          context: {'comic': pathWord},
+        ),
+      );
       return;
     }
     if (coverFile == null) return;

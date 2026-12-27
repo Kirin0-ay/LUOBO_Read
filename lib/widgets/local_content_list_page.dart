@@ -13,6 +13,7 @@ import '../utils/cover_brightness_filter.dart';
 import '../utils/download_manager.dart' show LocalComicEntry, LocalComicInfo;
 import '../utils/toast.dart';
 import 'cover_selection_badge.dart';
+import 'home_panel_kit.dart';
 
 /// Abstraction over local content entries for the list page.
 abstract class LocalContentEntry {
@@ -317,47 +318,54 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
     );
     final showEmpty = items.isEmpty && !hasGroupHeaders;
 
-    SliverPadding buildGrid(List<LocalContentEntry> entries) {
-      return SliverPadding(
-        padding: const EdgeInsets.all(AppSpacing.lg),
-        sliver: SliverGrid.builder(
-          gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 150,
-            childAspectRatio: widget.gridAspectRatio,
-            mainAxisSpacing: AppSpacing.md,
-            crossAxisSpacing: AppSpacing.md,
-          ),
-          itemCount: entries.length,
-          itemBuilder: (_, index) {
-            final item = entries[index];
-            final pathWord = item.pathWord;
-            final selected = _selectedPathWords.contains(pathWord);
-            return _LocalContentCard(
-              entry: item,
-              unitLabel: widget.unitLabel,
-              selected: selected,
-              selectionMode: _selectionMode,
-              onTap: () {
-                if (_selectionMode) {
-                  setState(() {
-                    if (selected) {
-                      _selectedPathWords.remove(pathWord);
-                    } else {
-                      _selectedPathWords.add(pathWord);
+    Widget buildGrid(List<LocalContentEntry> entries) {
+      return SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final gridWidth =
+              (constraints.crossAxisExtent - AppSpacing.lg * 2).clamp(
+                1.0,
+                double.infinity,
+              );
+          return SliverPadding(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            sliver: SliverGrid.builder(
+              gridDelegate: ResponsiveCoverGrid.mangaDelegate(
+                gridWidth,
+                aspectRatio: widget.gridAspectRatio,
+              ),
+              itemCount: entries.length,
+              itemBuilder: (_, index) {
+                final item = entries[index];
+                final pathWord = item.pathWord;
+                final selected = _selectedPathWords.contains(pathWord);
+                return _LocalContentCard(
+                  entry: item,
+                  unitLabel: widget.unitLabel,
+                  selected: selected,
+                  selectionMode: _selectionMode,
+                  onTap: () {
+                    if (_selectionMode) {
+                      setState(() {
+                        if (selected) {
+                          _selectedPathWords.remove(pathWord);
+                        } else {
+                          _selectedPathWords.add(pathWord);
+                        }
+                        if (_selectedPathWords.isEmpty) _selectionMode = false;
+                      });
+                      return;
                     }
-                    if (_selectedPathWords.isEmpty) _selectionMode = false;
-                  });
-                  return;
-                }
-                widget.onOpenDetail(context, pathWord);
+                    widget.onOpenDetail(context, pathWord);
+                  },
+                  onLongPress: () => setState(() {
+                    _selectionMode = true;
+                    _selectedPathWords.add(pathWord);
+                  }),
+                );
               },
-              onLongPress: () => setState(() {
-                _selectionMode = true;
-                _selectedPathWords.add(pathWord);
-              }),
-            );
-          },
-        ),
+            ),
+          );
+        },
       );
     }
 
@@ -470,11 +478,13 @@ class _LocalContentListPageState extends State<LocalContentListPage> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 Text(widget.emptyTitle, style: tt.titleMedium),
-                const SizedBox(height: 6),
-                Text(
-                  widget.emptySubtitle,
-                  style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                ),
+                if (widget.emptySubtitle.trim().isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    widget.emptySubtitle,
+                    style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+                  ),
+                ],
               ],
             ),
           )

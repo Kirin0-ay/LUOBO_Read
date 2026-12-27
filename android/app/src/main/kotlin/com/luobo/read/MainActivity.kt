@@ -60,7 +60,6 @@ class MainActivity : FlutterActivity() {
         private const val TAG = "KiraMainActivity"
         private val LAUNCHER_ALIASES = listOf(
             ".LauncherDefault",
-            ".LauncherAlt1",
         )
     }
 

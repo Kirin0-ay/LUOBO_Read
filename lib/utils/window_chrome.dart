@@ -11,9 +11,26 @@ abstract final class WindowChrome {
   static int? _lastColor;
   static bool? _lastDark;
 
+  /// 桌面端统一外框底色（顶部窗口标题栏、左侧导航栏与外框留白共用，保证零色差衔接）。
+  static Color frameColor(ThemeData theme) {
+    final cs = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    if (isDark) {
+      if (cs.surface == Colors.black) return const Color(0xFF07080C);
+      return Color.alphaBlend(
+        cs.primary.withValues(alpha: 0.05),
+        const Color(0xFF0E1017),
+      );
+    }
+    return Color.alphaBlend(
+      cs.primary.withValues(alpha: 0.045),
+      const Color(0xFFF2F3F7),
+    );
+  }
+
   static void syncTitleBar(ThemeData theme) {
     if (!Platform.isWindows) return;
-    final argb = theme.colorScheme.surfaceContainer.toARGB32();
+    final argb = frameColor(theme).toARGB32();
     final dark = theme.brightness == Brightness.dark;
     if (argb == _lastColor && dark == _lastDark) return;
     _lastColor = argb;

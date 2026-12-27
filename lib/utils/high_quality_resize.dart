@@ -8,6 +8,7 @@ import 'package:flutter/painting.dart';
 
 import 'app_platform.dart';
 import 'manga_page_crop.dart';
+import 'manga_watermark_removal.dart';
 
 /// 纯算法：把 RGBA 像素按面积平均（box filter）缩放到目标尺寸。
 ///
@@ -159,6 +160,7 @@ class HighQualityResizeImageProvider
         );
         if (scaled != null) {
           source.dispose();
+          _evictInnerProvider(key.inner);
           return ImageInfo(image: scaled);
         }
       }
@@ -180,6 +182,7 @@ class HighQualityResizeImageProvider
       );
       final output = await completer.future;
       source.dispose();
+      _evictInnerProvider(key.inner);
       return ImageInfo(image: output);
     } catch (error) {
       debugPrint('[high_quality_resize] $error');
@@ -211,6 +214,27 @@ class HighQualityResizeImageProvider
     } finally {
       picture.dispose();
     }
+  }
+
+  /// 释放内层高分辨率中间解码图，避免 4096px 原图长期占满 ImageCache
+  /// 挤掉已预取的显示尺寸页面。
+  static void _evictInnerProvider(ImageProvider<Object> inner) {
+    scheduleMicrotask(() async {
+      try {
+        ImageProvider<Object>? current = inner;
+        while (current != null) {
+          final key = await current.obtainKey(ImageConfiguration.empty);
+          PaintingBinding.instance.imageCache.evict(key);
+          if (current is AutoCropImageProvider) {
+            current = current.inner;
+          } else if (current is WatermarkRemovalImageProvider) {
+            current = current.inner;
+          } else {
+            current = null;
+          }
+        }
+      } catch (_) {}
+    });
   }
 
   static Future<ui.Image> _resolveInnerImage(ImageProvider<Object> provider) {

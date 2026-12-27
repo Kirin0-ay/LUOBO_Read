@@ -1,74 +1,41 @@
 import 'package:flutter/material.dart';
 
 import '../l10n/app_localizations.dart';
-import '../theme/app_radius.dart';
-import '../theme/app_status_colors.dart';
-import '../theme/app_typography.dart';
+import '../theme/liquid_glass_tokens.dart';
+import 'liquid_glass_kit.dart';
 
-/// 书架封面卡右上角的「更新」角标，漫画/小说共用。
+/// 书架封面卡右上角的「更新」发光液态玻璃微胶囊，漫画/小说共用。
 class UpdateBadge extends StatelessWidget {
   const UpdateBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return _ShelfCornerBadge(
-      label: AppLocalizations.of(context)!.updateBadge,
-      backgroundColor: AppStatusColors.updateAccent,
-      foregroundColor: AppStatusColors.onUpdateAccent,
-    );
-  }
-}
-
-/// 书架封面卡右上角的「未读」角标，漫画/小说共用。
-class UnreadBadge extends StatelessWidget {
-  const UnreadBadge({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return _ShelfCornerBadge(
-      label: AppLocalizations.of(context)!.unread,
-      backgroundColor: AppStatusColors.unreadAccent,
-      foregroundColor: AppStatusColors.onUnreadAccent,
-    );
-  }
-}
-
-class _ShelfCornerBadge extends StatelessWidget {
-  const _ShelfCornerBadge({
-    required this.label,
-    required this.backgroundColor,
-    required this.foregroundColor,
-  });
-
-  final String label;
-  final Color backgroundColor;
-  final Color foregroundColor;
 
   @override
   Widget build(BuildContext context) {
     return Positioned(
       top: 6,
       right: 6,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: backgroundColor,
-          borderRadius: AppRadius.fullR,
-          border: Border.all(color: Colors.white.withValues(alpha: 0.9)),
-          boxShadow: [
-            BoxShadow(
-              color: backgroundColor.withValues(alpha: 0.32),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Text(
-          label,
-          style: AppTypography.meta(
-            Theme.of(context).textTheme,
-          )?.copyWith(color: foregroundColor, fontWeight: FontWeight.w700),
-        ),
+      child: LiquidGlassMicroBadge(
+        label: AppLocalizations.of(context)!.updateBadge,
+        tint: LiquidGlassTokens.emeraldGlassTint,
+        solidFallback: LiquidGlassTokens.emeraldSolidFallback,
+      ),
+    );
+  }
+}
+
+/// 书架封面卡右上角的「未读」发光液态玻璃微胶囊，漫画/小说共用。
+class UnreadBadge extends StatelessWidget {
+  const UnreadBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Positioned(
+      top: 6,
+      right: 6,
+      child: LiquidGlassMicroBadge(
+        label: AppLocalizations.of(context)!.unread,
+        tint: cs.primary.withValues(alpha: 0.52),
+        solidFallback: cs.primary,
       ),
     );
   }

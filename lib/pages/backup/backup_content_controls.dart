@@ -8,6 +8,7 @@ import '../../widgets/section_header.dart';
 import '../../widgets/setting_tile_group.dart';
 import 'backup_labels.dart';
 
+import '../../widgets/liquid_ui_controls.dart';
 class BackupContentControls extends StatelessWidget {
   final Set<BackupCategory> selected;
 
@@ -74,7 +75,7 @@ class BackupContentControls extends StatelessWidget {
         const SizedBox(height: AppSpacing.xxl),
         SettingTileGroup(
           children: [
-            SwitchListTile(
+            LiquidGlassSwitchListTile(
               title: Text(l10n.backupEncryption),
               value: encrypted,
               onChanged: enabled ? onEncryptionChanged : null,

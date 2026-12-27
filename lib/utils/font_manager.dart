@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show debugPrint;
 import 'package:path_provider/path_provider.dart';
 
 import 'app_logger.dart';
@@ -478,8 +477,8 @@ class FontManager {
         e,
         stackTrace: stack,
         source: 'font_load',
+        context: {'font': fontName},
       );
-      debugPrint('FontManager: failed to load font "$fontName": $e');
       if (rethrowErrors) rethrow;
       return null;
     }

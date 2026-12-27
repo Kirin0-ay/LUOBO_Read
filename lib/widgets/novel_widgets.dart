@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -17,6 +16,7 @@ import 'comic_card_surface.dart';
 import 'cover_image.dart';
 import 'cover_placeholder.dart';
 import 'cover_selection_badge.dart';
+import 'home_panel_kit.dart';
 import 'novel_hero_tags.dart';
 
 /// The same cover treatment as manga cards, without rewriting CDN URLs.
@@ -159,8 +159,11 @@ class NovelBookCard extends StatelessWidget {
     final metaStyle = AppTypography.meta(
       theme.textTheme,
     )?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final titleStyle = theme.textTheme.bodySmall?.copyWith(
+    final titleStyle = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13.5,
       fontWeight: FontWeight.w600,
+      height: 1.25,
+      letterSpacing: -0.1,
     );
     final alignLines = reserveSubtitleLine || reserveFooterLine;
     final metaStrut = alignLines && metaStyle != null
@@ -206,7 +209,7 @@ class NovelBookCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(child: coverBox),
-          const SizedBox(height: 6),
+          const SizedBox(height: 8),
           Text(
             book.name,
             maxLines: 1,
@@ -214,7 +217,7 @@ class NovelBookCard extends StatelessWidget {
             style: titleStyle,
             strutStyle: titleStrut,
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 3),
           if (meta.isNotEmpty || book.datetimeUpdated.isNotEmpty)
             Row(
               children: [
@@ -466,24 +469,5 @@ class NovelEmptyView extends StatelessWidget {
 
 /// Responsive cover grid matching the manga home pane density across mobile
 /// and wide desktop screens.
-SliverGridDelegate novelGridDelegate(BuildContext context, double width) {
-  const spacing = AppSpacing.md;
-  final int columns;
-  if (width < 640) {
-    columns = math.max(2, (width / (112.0 + spacing)).ceil());
-  } else {
-    final targetWidth = width >= 1400 ? 150.0 : 120.0;
-    columns = math.max(3, (width / (targetWidth + spacing)).floor());
-  }
-  final coverWidth = math.max(
-    1.0,
-    (width - spacing * (columns - 1)) / columns,
-  );
-  return SliverGridDelegateWithFixedCrossAxisCount(
-    crossAxisCount: columns,
-    crossAxisSpacing: spacing,
-    mainAxisSpacing: AppSpacing.md,
-    mainAxisExtent:
-        coverWidth * 1.42 + MediaQuery.textScalerOf(context).scale(46),
-  );
-}
+SliverGridDelegate novelGridDelegate(BuildContext context, double width) =>
+    ResponsiveCoverGrid.novelDelegate(context, width);

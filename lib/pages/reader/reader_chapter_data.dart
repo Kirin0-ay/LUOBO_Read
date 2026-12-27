@@ -45,10 +45,16 @@ extension _ReaderChapterData on _ReaderPageState {
     final doublePage = _isDoublePageMode;
     final doublePageChanged = _lastAppliedDoublePageMode != doublePage;
     _lastAppliedDoublePageMode = doublePage;
-    final coverAlone = _user.readerDoublePageCoverAlone;
-    if (_lastAppliedDoublePageCoverAlone != coverAlone) {
-      _lastAppliedDoublePageCoverAlone = coverAlone;
+    final coverMode = _user.readerDoublePageCoverMode;
+    if (_lastAppliedDoublePageCoverMode != coverMode) {
+      _lastAppliedDoublePageCoverMode = coverMode;
       _clearDoublePageAnchor();
+    }
+    final rtl = _user.readerScrollDirection == 1;
+    if (_lastAppliedDoublePageRtl != rtl) {
+      _lastAppliedDoublePageRtl = rtl;
+      _chapterAutoSegmentFirstAlone.clear();
+      _recheckLoadedChaptersAutoAlign();
     }
     if (doublePageChanged && _detail != null && _chain.isNotEmpty) {
       // 完整重建：换算页码口径 + 重建 PageController + 递增版本号。

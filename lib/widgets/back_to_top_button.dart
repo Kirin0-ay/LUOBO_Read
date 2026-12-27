@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../theme/app_radius.dart';
-import '../theme/app_shadows.dart';
+import 'studio_motion.dart';
 
 /// 右下角悬浮「回到顶部」按钮。
 ///
@@ -18,23 +18,31 @@ class BackToTopButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
 
-    final button = SizedBox.square(
-      dimension: 48,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: cs.primaryContainer,
-          foregroundColor: cs.onPrimaryContainer,
-          elevation: 6,
-          shadowColor: AppShadows.floatingTint(0.22),
-          padding: EdgeInsets.zero,
-          minimumSize: const Size.square(48),
-          maximumSize: const Size.square(48),
-          fixedSize: const Size.square(48),
-          shape: RoundedRectangleBorder(borderRadius: AppRadius.smR),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    final button = StudioMagnet(
+      maxOffset: 5,
+      child: StudioClickSpark(
+        sparkRadius: 24,
+        child: StudioPressScale(
+          pressedScale: 0.94,
+          child: StudioGlassSurface(
+            borderRadius: AppRadius.mdR,
+            child: SizedBox.square(
+              dimension: 46,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: AppRadius.mdR,
+                  onTap: onPressed,
+                  child: Icon(
+                    Icons.arrow_upward_rounded,
+                    color: cs.onSurface,
+                    size: 22,
+                  ),
+                ),
+              ),
+            ),
+          ),
         ),
-        onPressed: onPressed,
-        child: const Icon(Icons.arrow_upward_rounded),
       ),
     );
 

@@ -51,6 +51,7 @@ class _ReaderBottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final chrome = ReaderChrome.of(context);
     final isDesktop = AppPlatform.supportsDesktopReaderInput;
     const contentPadding = EdgeInsets.fromLTRB(8, 16, 8, 8);
     final content = Padding(
@@ -63,46 +64,35 @@ class _ReaderBottomBar extends StatelessWidget {
             children: [
               Text(
                 '$currentPage',
-                style: const TextStyle(
-                  color: ReaderChrome.onSurfaceMuted,
+                style: TextStyle(
+                  color: chrome.onSurfaceMuted,
                   fontSize: 12,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
               Expanded(
-                child: SliderTheme(
-                  data: SliderThemeData(
-                    trackHeight: 4,
-                    thumbShape: const RoundSliderThumbShape(
-                      enabledThumbRadius: 7,
-                    ),
-                    tickMarkShape: const RoundSliderTickMarkShape(
-                      tickMarkRadius: 2.5,
-                    ),
-                    activeTrackColor: colorScheme.primary,
-                    inactiveTrackColor: ReaderChrome.trackInactive,
-                    activeTickMarkColor: colorScheme.primary,
-                    inactiveTickMarkColor: ReaderChrome.trackInactive,
-                    thumbColor: colorScheme.primary,
-                    overlayColor: colorScheme.primary.withValues(alpha: 0.2),
-                  ),
-                  child: Slider(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: LiquidGlassSlider(
                     value: currentPage.toDouble(),
                     min: 1,
-                    max: totalPage.toDouble(),
-                    divisions: totalPage > 1 ? totalPage - 1 : null,
+                    max: totalPage > 1 ? totalPage.toDouble() : 1,
+                    activeColor: colorScheme.primary,
+                    inactiveColor: chrome.trackInactive,
                     onChangeStart: (_) => onDragStart(),
                     onChangeEnd: (_) => onDragEnd(),
-                    onChanged: (v) => onPageChanged(v.round()),
+                    onChanged: totalPage > 1
+                        ? (v) => onPageChanged(v.round())
+                        : null,
                   ),
                 ),
               ),
               Text(
                 '$totalPage',
-                style: const TextStyle(
-                  color: ReaderChrome.onSurfaceMuted,
+                style: TextStyle(
+                  color: chrome.onSurfaceMuted,
                   fontSize: 12,
-                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontFeatures: const [FontFeature.tabularFigures()],
                 ),
               ),
             ],
@@ -114,18 +104,16 @@ class _ReaderBottomBar extends StatelessWidget {
               IconButton(
                 icon: Icon(
                   Icons.skip_previous,
-                  color: hasPrev
-                      ? ReaderChrome.onSurface
-                      : ReaderChrome.onSurfaceFaint,
+                  color: hasPrev ? chrome.onSurface : chrome.onSurfaceFaint,
                 ),
                 onPressed: onPrevChapter,
                 tooltip: l10n.readerPreviousChapter,
               ),
               IconButton(
-                icon: const _ReaderSvgIcon(
+                icon: _ReaderSvgIcon(
                   AppIcons.catalog,
                   Icons.list,
-                  color: ReaderChrome.onSurface,
+                  color: chrome.onSurface,
                 ),
                 onPressed: onCatalog,
                 tooltip: l10n.chapterCommentsCatalog,
@@ -146,15 +134,15 @@ class _ReaderBottomBar extends StatelessWidget {
                         ? (autoScrollActive
                               ? colorScheme.primary
                               : colorScheme.primary.withValues(alpha: 0.4))
-                        : ReaderChrome.onSurface,
+                        : chrome.onSurface,
                   ),
                   onPressed: onToggleAutoScroll,
                 ),
               IconButton(
                 icon: Badge(
                   isLabelVisible: commentCount > 0,
-                  backgroundColor: ReaderChrome.onSurface,
-                  textColor: ReaderChrome.surface,
+                  backgroundColor: chrome.onSurface,
+                  textColor: chrome.surface,
                   label: Text(
                     '$commentCount',
                     style: const TextStyle(
@@ -162,20 +150,20 @@ class _ReaderBottomBar extends StatelessWidget {
                       fontFeatures: [FontFeature.tabularFigures()],
                     ),
                   ),
-                  child: const _ReaderSvgIcon(
+                  child: _ReaderSvgIcon(
                     AppIcons.comment,
                     Icons.forum_outlined,
-                    color: ReaderChrome.onSurface,
+                    color: chrome.onSurface,
                   ),
                 ),
                 onPressed: onComments,
                 tooltip: l10n.chapterCommentsTitle,
               ),
               IconButton(
-                icon: const _ReaderSvgIcon(
+                icon: _ReaderSvgIcon(
                   AppIcons.settings,
                   Icons.settings,
-                  color: ReaderChrome.onSurface,
+                  color: chrome.onSurface,
                 ),
                 onPressed: onSettings,
                 tooltip: l10n.readerSettingsTitle,
@@ -183,9 +171,7 @@ class _ReaderBottomBar extends StatelessWidget {
               IconButton(
                 icon: Icon(
                   Icons.skip_next,
-                  color: hasNext
-                      ? ReaderChrome.onSurface
-                      : ReaderChrome.onSurfaceFaint,
+                  color: hasNext ? chrome.onSurface : chrome.onSurfaceFaint,
                 ),
                 onPressed: onNextChapter,
                 tooltip: l10n.chapterCommentsNext,
@@ -209,52 +195,33 @@ class _ReaderBottomBar extends StatelessWidget {
               AppSpacing.lg,
               16,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: AppRadius.xlR,
-                boxShadow: AppShadows.md(colorScheme),
-              ),
-              child: ClipRRect(
-                borderRadius: AppRadius.xlR,
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: ReaderChrome.surface.withValues(alpha: 0.9),
-                      borderRadius: AppRadius.xlR,
-                      border: Border.all(
-                        color: ReaderChrome.onSurface.withValues(alpha: 0.08),
-                      ),
-                    ),
-                    child: SafeArea(top: false, child: content),
-                  ),
-                ),
-              ),
+            child: LiquidGlassContainer(
+              borderRadius: AppRadius.xlR,
+              sigma: 16,
+              enableFeatheredScrim: true,
+              tintOpacity: 0.28,
+              edgeDarkening: 0.16,
+              tint: chrome.bottomBarSurface,
+              shadows: AppShadows.md(colorScheme),
+              child: SafeArea(top: false, child: content),
             ),
           ),
         ),
       );
     } else {
-      shell = ClipRRect(
-        borderRadius: const BorderRadius.vertical(
-          top: Radius.circular(AppRadius.xl),
-        ),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: ReaderChrome.surface.withValues(alpha: 0.92),
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(AppRadius.xl),
-              ),
-              border: Border(
-                top: BorderSide(
-                  color: ReaderChrome.onSurface.withValues(alpha: 0.08),
-                  width: 0.5,
-                ),
-              ),
-            ),
-            child: SafeArea(top: false, child: content),
+      shell = SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+          child: LiquidGlassContainer(
+            borderRadius: AppRadius.xlR,
+            sigma: 16,
+            enableFeatheredScrim: true,
+            tintOpacity: 0.28,
+            edgeDarkening: 0.16,
+            tint: chrome.bottomBarSurface,
+            shadows: AppShadows.md(colorScheme),
+            child: content,
           ),
         ),
       );

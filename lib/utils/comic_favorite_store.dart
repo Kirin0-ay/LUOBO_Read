@@ -212,6 +212,57 @@ class ComicFavoriteStore extends ChangeNotifier {
     _schedulePersist();
   }
 
+  /// 批量同步多个收藏条目的阅读进度：合并修改后仅排序、通知与延迟落盘一次。
+  Future<void> updateReadingProgressBatch(
+    Iterable<
+      ({
+        String pathWord,
+        String? chapterName,
+        int? chapterNumber,
+        int? totalChapters,
+        DateTime? readAt,
+      })
+    >
+    updates,
+  ) async {
+    await init();
+    final indexByPath = <String, int>{
+      for (var i = 0; i < _items.length; i++) _items[i].comic.pathWord: i,
+    };
+    List<ComicFavoriteEntry>? nextItems;
+    for (final update in updates) {
+      final index = indexByPath[update.pathWord];
+      if (index == null) continue;
+      final current = (nextItems ?? _items)[index];
+      final nextReadAt = update.readAt ?? DateTime.now();
+      if (current.lastReadAt != null &&
+          nextReadAt.isBefore(current.lastReadAt!)) {
+        continue;
+      }
+      final nextChapter = update.chapterNumber ?? current.readChapterNumber;
+      final nextTotal =
+          (update.totalChapters != null && update.totalChapters! > 0)
+          ? update.totalChapters
+          : current.totalChapters;
+      if (current.lastReadAt == nextReadAt &&
+          current.readChapterNumber == nextChapter &&
+          current.totalChapters == nextTotal) {
+        continue;
+      }
+      nextItems ??= List.of(_items);
+      nextItems[index] = current.copyWith(
+        lastReadAt: nextReadAt,
+        readChapterNumber: nextChapter,
+        totalChapters: nextTotal,
+      );
+    }
+    if (nextItems == null) return;
+    _items = nextItems;
+    _sortItems();
+    notifyListeners();
+    _schedulePersist();
+  }
+
   /// 详情页刷新漫画元数据：检测收藏后是否有新章节，并更新章节总数。
   Future<void> refreshComicMetadata(Comic comic, {int? totalChapters}) async {
     await init();

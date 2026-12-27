@@ -4,6 +4,7 @@ import '../l10n/app_localizations.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_spacing.dart';
 import '../utils/adaptive_motion.dart';
+import 'liquid_ui_controls.dart';
 
 /// 行与箭头只展开/收起，开关独立控制启停。
 class CollapsibleSwitchTile extends StatelessWidget {
@@ -52,17 +53,11 @@ class CollapsibleSwitchTile extends StatelessWidget {
                 onTap: onToggleExpanded,
                 trailing: Semantics(
                   label: title,
-                  child: adaptive
-                      ? Switch.adaptive(
-                          key: switchKey,
-                          value: value,
-                          onChanged: onChanged,
-                        )
-                      : Switch(
-                          key: switchKey,
-                          value: value,
-                          onChanged: onChanged,
-                        ),
+                  child: LiquidGlassSwitch(
+                    key: switchKey,
+                    value: value,
+                    onChanged: onChanged,
+                  ),
                 ),
               ),
             ),

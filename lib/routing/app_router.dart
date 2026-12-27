@@ -35,6 +35,7 @@ import '../pages/novel_filter_page.dart';
 import '../pages/novel_history_page.dart';
 import '../pages/novel_home_page.dart';
 import '../pages/novel_reader_page.dart';
+import '../pages/novel_search_page.dart';
 import '../pages/profile_page.dart';
 import '../pages/ranking_page.dart';
 import '../pages/reader_page.dart';
@@ -68,6 +69,7 @@ final class AppRoutes {
   static const comicDetail = 'comic_detail';
   static const reader = 'reader';
   static const novelHome = 'novel_home';
+  static const novelSearch = 'novel_search';
   static const novelDetail = 'novel_detail';
   static const novelFilter = 'novel_filter';
   static const novelReader = 'novel_reader';
@@ -196,12 +198,14 @@ class RankingExtra {
   final String? authorName;
   final String? themePathWord;
   final String? themeName;
+  final String? sourceId;
 
   const RankingExtra({
     this.authorPathWord,
     this.authorName,
     this.themePathWord,
     this.themeName,
+    this.sourceId,
   });
 }
 
@@ -284,6 +288,11 @@ GoRouter createAppRouter() {
         path: '/search',
         name: AppRoutes.search,
         builder: (_, _) => const SearchPage(),
+      ),
+      GoRoute(
+        path: '/novel/search',
+        name: AppRoutes.novelSearch,
+        builder: (_, _) => const NovelSearchPage(),
       ),
       // https 分享落地页链接(App Link):https://{KiraLinks.webHost}/c/?w={pathWord}
       // 系统把它交给 GoRouter 时 path 为 /c,这里重定向到真实的漫画详情路由。
@@ -458,6 +467,7 @@ GoRouter createAppRouter() {
             authorName: extra?.authorName,
             themePathWord: extra?.themePathWord,
             themeName: extra?.themeName,
+            sourceId: extra?.sourceId,
             initialOrdering: state.uri.queryParameters['ordering'],
           );
         },

@@ -10,9 +10,8 @@ class LocalBookshelfState {
   LocalBookshelfState({AppPreferences? preferences})
     : _preferences = preferences ?? AppStorage.preferences;
 
-  static const storageKey = 'local_bookshelf_collapsed_sections_v1';
+  static const storageKey = 'local_bookshelf_collapsed_sections_v2';
   static const defaultCollapsed = {
-    LocalBookshelfSection.comic,
     LocalBookshelfSection.novel,
   };
 

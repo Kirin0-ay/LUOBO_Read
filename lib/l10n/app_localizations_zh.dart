@@ -2650,6 +2650,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get readerAutoCropMarginsDesc => '自动识别扫描页四周的白边与黑边，按手机屏幕可容纳范围裁剪并保留少量边距';
 
   @override
+  String get readerRemoveWatermark => '实时去除右下角水印';
+
+  @override
+  String get readerRemoveWatermarkDesc =>
+      '本地轻量算法仅检测并还原每页右下角的「熱辣漫畫」半透明水印，无水印页面自动跳过';
+
+  @override
   String get offButton => '关闭';
 
   @override
@@ -5064,7 +5071,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get themeColorRadish => '萝卜粉';
 
   @override
-  String get popularRankingTitle => '漫画热度排行';
+  String get popularRankingTitle => '热度排行';
 
   @override
   String get recentUpdatesTitle => '最近更新';
@@ -7992,6 +7999,13 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get readerAutoCropMarginsDesc => '自動辨識掃描頁四周的白邊與黑邊，依手機螢幕可容納範圍裁剪並保留少量邊距';
 
   @override
+  String get readerRemoveWatermark => '即時去除右下角浮水印';
+
+  @override
+  String get readerRemoveWatermarkDesc =>
+      '本機輕量演算法僅偵測並還原每頁右下角的「熱辣漫畫」半透明浮水印，無浮水印頁面自動略過';
+
+  @override
   String get offButton => '關閉';
 
   @override
@@ -10407,7 +10421,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get themeColorRadish => '蘿蔔粉';
 
   @override
-  String get popularRankingTitle => '漫畫熱度排行';
+  String get popularRankingTitle => '熱度排行';
 
   @override
   String get recentUpdatesTitle => '最近更新';

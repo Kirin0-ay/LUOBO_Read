@@ -1577,6 +1577,8 @@
   "@readerUpscaleActiveAddress": {"placeholders": {"url": {"type": "String"}}},
   "readerAutoCropMargins": "自动裁白边黑边",
   "readerAutoCropMarginsDesc": "自动识别扫描页四周的白边与黑边，按手机屏幕可容纳范围裁剪并保留少量边距",
+  "readerRemoveWatermark": "实时去除右下角水印",
+  "readerRemoveWatermarkDesc": "本地轻量算法仅检测并还原每页右下角的「熱辣漫畫」半透明水印，无水印页面自动跳过",
   "offButton": "关闭",
   "readerTimes": "{count} 次",
   "@readerTimes": {
@@ -3141,7 +3143,7 @@
   },
   "sourceManagerReadOnly": "内置",
   "themeColorRadish": "萝卜粉",
-  "popularRankingTitle": "漫画热度排行",
+  "popularRankingTitle": "热度排行",
   "recentUpdatesTitle": "最近更新",
   "popularRankingSubtitle": "全站阅读热度榜",
   "recentUpdatesSubtitle": "最近更新的作品",

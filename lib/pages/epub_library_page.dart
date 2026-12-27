@@ -40,12 +40,14 @@ class EpubLibraryPage extends ConsumerStatefulWidget {
     super.key,
     this.shelfBuilder,
     this.sectionExpanded = true,
+    this.hideEmptyWhenEmbedded = false,
   });
 
   /// Places the EPUB sliver and its FAB in the shared bookshelf viewport.
   final Widget Function(BuildContext context, Widget sliver, Widget? fab)?
   shelfBuilder;
   final bool sectionExpanded;
+  final bool hideEmptyWhenEmbedded;
 
   @override
   ConsumerState<EpubLibraryPage> createState() => _EpubLibraryPageState();
@@ -549,12 +551,15 @@ class _EpubLibraryPageState extends ConsumerState<EpubLibraryPage> {
           ),
         )
       else if (groups.isEmpty)
-        statusSliver(
-          NovelEmptyView(
-            message: l10n.epubEmptyLibrary,
-            icon: Icons.library_books_outlined,
-          ),
-        )
+        if (embedded && widget.hideEmptyWhenEmbedded)
+          const SliverToBoxAdapter(child: SizedBox.shrink())
+        else
+          statusSliver(
+            NovelEmptyView(
+              message: l10n.epubEmptyLibrary,
+              icon: Icons.library_books_outlined,
+            ),
+          )
       else ...[
         SliverPadding(
           padding: EdgeInsets.fromLTRB(hp, AppSpacing.sm, hp, 0),

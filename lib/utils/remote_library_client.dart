@@ -76,18 +76,21 @@ class RemoteLibraryPrefetch {
   static List<String> _pendingUrls = const <String>[];
   static bool _pendingUpscale = false;
   static bool _sending = false;
+  static int _cancelVersion = 0;
 
   static Future<void> schedule(
     List<String> pageUrls, {
     required bool upscale,
   }) async {
     if (pageUrls.isEmpty) return;
+    final version = _cancelVersion;
     _pendingUrls = List<String>.unmodifiable(pageUrls.take(maxItems));
     _pendingUpscale = upscale;
     if (_sending) return;
     _sending = true;
     try {
       while (_pendingUrls.isNotEmpty) {
+        if (_cancelVersion != version) break;
         final urls = _pendingUrls;
         final upscale = _pendingUpscale;
         _pendingUrls = const <String>[];
@@ -95,6 +98,40 @@ class RemoteLibraryPrefetch {
       }
     } finally {
       _sending = false;
+    }
+  }
+
+  /// 通知电脑本地书库（8766）立即清空后台预取队列并中止正在进行的超分任务。
+  static Future<void> cancel() async {
+    _cancelVersion++;
+    _pendingUrls = const <String>[];
+    final active = await RemoteLibraryEndpoints.resolve();
+    var endpoint = _routeEndpoint(active, const <String>[], 'cancel');
+    if (endpoint == null) return;
+    final ok = await _sendCancel(endpoint);
+    if (ok) return;
+    if (active.isNotEmpty) {
+      final next = await RemoteLibraryEndpoints.onRequestFailed(active);
+      if (next.isNotEmpty && next != active) {
+        endpoint = _routeEndpoint(next, const <String>[], 'cancel');
+        if (endpoint != null) {
+          await _sendCancel(endpoint);
+        }
+      }
+    }
+  }
+
+  static Future<bool> _sendCancel(String endpoint) async {
+    try {
+      final response = await RemoteLibraryHttp.postJson(
+        endpoint,
+        const <String, dynamic>{},
+        headerTimeout: const Duration(seconds: 3),
+        streamTimeout: const Duration(seconds: 4),
+      );
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
     }
   }
 
@@ -126,7 +163,14 @@ class RemoteLibraryPrefetch {
     }
   }
 
-  static String? _endpointFor(String activeBase, List<String> urls) {
+  static String? _endpointFor(String activeBase, List<String> urls) =>
+      _routeEndpoint(activeBase, urls, 'prefetch');
+
+  static String? _routeEndpoint(
+    String activeBase,
+    List<String> urls,
+    String routeName,
+  ) {
     final activeUri = Uri.tryParse(normalizeRemoteLibraryBase(activeBase));
     if (activeUri != null) {
       final activeSegments = activeUri.pathSegments;
@@ -135,7 +179,7 @@ class RemoteLibraryPrefetch {
           activeSegments[1].isNotEmpty) {
         return activeUri
             .replace(
-              pathSegments: <String>[...activeSegments, 'prefetch'],
+              pathSegments: <String>[...activeSegments, routeName],
               queryParameters: const <String, String>{},
             )
             .toString();
@@ -148,7 +192,7 @@ class RemoteLibraryPrefetch {
       if (segments.length == 6 && segments[0] == 't' && segments[2] == 'page') {
         return uri
             .replace(
-              pathSegments: <String>['t', segments[1], 'prefetch'],
+              pathSegments: <String>['t', segments[1], routeName],
               queryParameters: const <String, String>{},
             )
             .toString();
@@ -180,9 +224,18 @@ class RemoteLibraryPrefetch {
     }
     if (items.isEmpty) return true;
     try {
+      final isRemote = RemoteLibraryEndpoints.isRemoteConnection(endpoint);
+      final maxW = isRemote ? RemoteLibraryEndpoints.targetMaxWidth : null;
+      final rmwm = upscale && RemoteLibraryEndpoints.removeWatermarkEnabled;
       final response = await RemoteLibraryHttp.postJson(
         endpoint,
-        <String, dynamic>{'items': items, 'upscale': upscale},
+        <String, dynamic>{
+          'items': items,
+          'upscale': upscale,
+          'raw': !isRemote,
+          if (maxW != null && maxW > 0) 'maxW': maxW,
+          if (rmwm) 'rmwm': true,
+        },
         headerTimeout: const Duration(seconds: 4),
         streamTimeout: const Duration(seconds: 6),
       );

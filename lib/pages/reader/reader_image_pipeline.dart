@@ -42,33 +42,133 @@ extension _ReaderImagePipeline on _ReaderPageState {
   /// [priorityBase] 越小越先处理；[replaceWindow] 为 true 时丢弃不在本次
   /// 窗口内的旧任务，避免跳页/换章后仍下载过期页面。下一话预取传 false，
   /// 使其不会被普通翻页窗口误清。
+  static const int _onlinePrefetchLookahead = 6;
+
+  bool get _isMobilePlatform => AppPlatform.isAndroid || AppPlatform.isIOS;
+
+  /// 手机端降为 2x 超采样（上限 2400px），桌面端保持 4x（上限 4096px），
+  /// 兼顾抗摩尔纹清晰度与手机端解码速度/内存占用。
+  int get _decodeOversampleFactor => _isMobilePlatform ? 2 : 4;
+
+  int get _maxDecodeDim => _isMobilePlatform ? 2400 : 4096;
+
+  /// 按与实际展示一致的 ResizeImage + 去水印/裁边/高质量缩放链路预热在线图片，
+  /// 翻页时直接同步命中 ImageCache 避免二次解码白屏。
+  Future<void> _precacheOnlinePage(
+    String url, {
+    Map<String, String>? headers,
+    VoidCallback? onError,
+  }) async {
+    if (!mounted) return;
+    final screen = MediaQuery.sizeOf(context);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final Size viewport;
+    final MangaCropViewportMode mode;
+    final int? cacheWidth;
+    final int? cacheHeight;
+    final maxDecodeDim = _maxDecodeDim;
+    final oversample = _decodeOversampleFactor;
+    if (_isHorizontalScrollMode) {
+      final scale = _user.reader.horizontalImageScale;
+      viewport = Size(screen.width, screen.height * scale);
+      mode = MangaCropViewportMode.fitHeight;
+      cacheWidth = null;
+      cacheHeight = math.min(
+        maxDecodeDim,
+        math.max(1, (screen.height * scale * dpr * oversample).round()),
+      );
+    } else if (!_isPageMode) {
+      final verticalWidth = AppPlatform.supportsDesktopReaderInput
+          ? _desktopScrollWidthFor(screen.width)
+          : null;
+      viewport = Size(verticalWidth ?? screen.width, screen.height);
+      mode = MangaCropViewportMode.fitWidth;
+      cacheHeight = null;
+      final logicalWidth = viewport.width.clamp(1.0, screen.width);
+      cacheWidth = math.min(
+        maxDecodeDim,
+        math.max(1, (logicalWidth * dpr * oversample).round()),
+      );
+    } else {
+      viewport = _isDoublePageMode
+          ? Size(screen.width / 2, screen.height)
+          : screen;
+      mode = MangaCropViewportMode.contain;
+      cacheHeight = null;
+      final logicalWidth = viewport.width.clamp(1.0, screen.width);
+      cacheWidth = math.min(
+        maxDecodeDim,
+        math.max(1, (logicalWidth * dpr * oversample).round()),
+      );
+    }
+    final networkProvider = CachedNetworkImageProvider(
+      url,
+      cacheManager: _readerImageCacheManager,
+      headers: headers,
+    );
+    final resized = ResizeImage.resizeIfNeeded(
+      cacheWidth,
+      cacheHeight,
+      networkProvider,
+    );
+    final provider = _wrapAutoCropProvider(
+      resized,
+      url,
+      viewport: viewport,
+      mode: mode,
+    );
+    await precacheImage(provider, context, onError: (_, _) => onError?.call());
+    if (provider is HighQualityResizeImageProvider) {
+      ImageProvider<Object> cur = provider.inner;
+      while (cur is AutoCropImageProvider ||
+          cur is WatermarkRemovalImageProvider) {
+        PaintingBinding.instance.imageCache.evict(cur);
+        cur = cur is AutoCropImageProvider
+            ? cur.inner
+            : (cur as WatermarkRemovalImageProvider).inner;
+      }
+    }
+    if (cacheWidth != null || cacheHeight != null) {
+      final innerKey = await resized.obtainKey(ImageConfiguration.empty);
+      PaintingBinding.instance.imageCache.evict(innerKey);
+    }
+  }
+
   void _startPrefetch(
     List<String> urls, {
     int priorityBase = 0,
     bool replaceWindow = true,
   }) {
     if (urls.isEmpty) return;
-    final remote =
-        _user.readerUpscaleEnabled && _user.hasReaderUpscaleServerAddress;
-    if (remote) {
+    final throttledUpscale = _user.readerUpscaleEnabled;
+    if (throttledUpscale) {
       _prefetchQueue.addWindow(
         urls,
         priorityBase: priorityBase,
         replaceWindow: replaceWindow,
       );
-      final snapshot = _prefetchQueue.desiredUrls();
-      if (snapshot.isNotEmpty) {
-        unawaited(UpscaleService.prefetchUrls(snapshot));
-      }
-      _pumpRemotePrefetch();
+      // 150ms 快翻防抖：连续跳过多页时只向电脑下发停驻页的预取窗口，
+      // 避免把已跳过的中间页塞进 GPU 队列；桌面端走本机 18765 或进程内引擎时
+      // 同样走限流队列，避免一口气并发 6 页把 GPU 队列堵死。
+      _onlinePrefetchDebounceTimer?.cancel();
+      _onlinePrefetchDebounceTimer = Timer(
+        const Duration(milliseconds: 150),
+        () {
+          _onlinePrefetchDebounceTimer = null;
+          if (!mounted) return;
+          if (_user.hasReaderUpscaleServerAddress) {
+            final snapshot = _prefetchQueue.desiredUrls();
+            if (snapshot.isNotEmpty) {
+              unawaited(UpscaleService.prefetchUrls(snapshot));
+            }
+          }
+          _pumpRemotePrefetch();
+        },
+      );
       return;
     }
     for (final url in urls) {
-      precacheImage(
-        CachedNetworkImageProvider(url, cacheManager: _readerImageCacheManager),
-        context,
-        onError: (_, _) {},
-      );
+      unawaited(_precacheOnlinePage(url));
     }
   }
 
@@ -84,14 +184,10 @@ extension _ReaderImagePipeline on _ReaderPageState {
   Future<void> _runPrefetchTask(PrefetchTask task) async {
     var failed = false;
     try {
-      await precacheImage(
-        CachedNetworkImageProvider(
-          task.url,
-          cacheManager: _readerImageCacheManager,
-          headers: const {'X-Upscale-Prefetch': '1'},
-        ),
-        context,
-        onError: (_, _) => failed = true,
+      await _precacheOnlinePage(
+        task.url,
+        headers: const {'X-Upscale-Prefetch': '1'},
+        onError: () => failed = true,
       );
     } catch (_) {
       failed = true;
@@ -113,7 +209,7 @@ extension _ReaderImagePipeline on _ReaderPageState {
     if (_detail == null || _detail!.isDownloaded) return;
     final count = _detail!.contents.length;
     final urls = <String>[];
-    for (var d = 1; d <= 4; d++) {
+    for (var d = 1; d <= _onlinePrefetchLookahead; d++) {
       final i = centerIndex + d;
       if (i >= count) break;
       urls.add(_detail!.contents[i]);
@@ -121,7 +217,7 @@ extension _ReaderImagePipeline on _ReaderPageState {
     _startPrefetch(urls);
   }
 
-  /// 连续阅读预加载：顺序收集后续 4 页（跨章不取前页）交给电脑预取。
+  /// 连续阅读预加载：顺序收集后续 6 页（跨章不取前页）交给电脑或本地全链路预取。
   void _preloadChainImages(
     int chapterIndex,
     int localIndex, {
@@ -133,7 +229,7 @@ extension _ReaderImagePipeline on _ReaderPageState {
     final urls = <String>[];
     var ci = chapterIndex.clamp(0, _chain.length - 1);
     var li = localIndex;
-    for (var d = 1; d <= 4; d++) {
+    for (var d = 1; d <= _onlinePrefetchLookahead; d++) {
       li += 1;
       while (li >= _chain[ci].contents.length && ci < _chain.length - 1) {
         if (_chain[ci].isDownloaded) break;
@@ -204,6 +300,20 @@ extension _ReaderImagePipeline on _ReaderPageState {
       final source = chapter.contents[localIndex];
       _spreadSizeFailures.remove(source);
       _spreadSizePending.remove(source);
+      if (chapter.isDownloaded) {
+        final rawProvider = localReaderImageProvider(
+          source,
+          upscale: _user.readerUpscaleEnabled,
+        );
+        unawaited(rawProvider.evict());
+      } else {
+        unawaited(
+          CachedNetworkImageProvider(
+            source,
+            cacheManager: _readerImageCacheManager,
+          ).evict(),
+        );
+      }
     }
     _setState(() {
       _imageRetryCounts.remove(retryKey);
@@ -244,10 +354,16 @@ extension _ReaderImagePipeline on _ReaderPageState {
       } else {
         _wideImageSources.remove(source);
       }
-      if (wasWide != isWide && _user.readerSplitWideSpreads && mounted) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _setState(() {});
-        });
+      if (wasWide != isWide && mounted) {
+        if (_user.readerSplitWideSpreads) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _setState(() {});
+          });
+        }
+        if (_isDoublePageMode &&
+            _user.readerDoublePageCoverMode == DoublePageCoverMode.auto) {
+          _onWideImageSetChangedForSource(source);
+        }
       }
     }
     // 重新插入可刷新插入序，避免活跃图片被 LRU 误淘汰。
@@ -273,7 +389,8 @@ extension _ReaderImagePipeline on _ReaderPageState {
     // 尺寸已在缓存里：不再重复解析，但要通知调用方「这次已经拿到尺寸了」，
     // 否则跨页那边预先登记的 pending 键会永远留在集合里，等这条尺寸被 LRU
     // 淘汰后，同一张图就再也不会被请求解析，宽高比一直停在兜底值。
-    if (_imageNaturalSizes.containsKey(source)) {
+    final needSample = _shouldSampleDoublePageEdge(source);
+    if (_imageNaturalSizes.containsKey(source) && !needSample) {
       onResolved?.call();
       return;
     }
@@ -286,6 +403,9 @@ extension _ReaderImagePipeline on _ReaderPageState {
           info.image.width.toDouble(),
           info.image.height.toDouble(),
         );
+        if (_shouldSampleDoublePageEdge(source)) {
+          _sampleDoublePageEdgeFromImage(info.image, source);
+        }
         info.dispose();
         _recordImageNaturalSize(source, size);
         onResolved?.call();
@@ -422,629 +542,5 @@ extension _ReaderImagePipeline on _ReaderPageState {
     if (!mounted) return;
     _resumeAutoScrollAfterOverlay();
     _systemUi.setToolbarVisible(_showToolbar);
-  }
-
-  Widget _buildReaderImageGesture(
-    ChapterDetail chapter,
-    int localIndex, {
-    int? retryKey,
-    bool zoomActive = true,
-    bool enablePinchZoom = true,
-    bool enableLongPressZoom = true,
-    double? verticalImageWidth,
-    WideSpreadHalf? splitHalfOverride,
-  }) {
-    final key = retryKey ?? localIndex;
-    Widget image = _buildImage(
-      chapter,
-      localIndex,
-      retryKey: key,
-      verticalImageWidth: verticalImageWidth,
-      splitHalfOverride: splitHalfOverride,
-    );
-    if (_isPageMode && enablePinchZoom) {
-      // 双击进查看器的手势在缩放层外，不受缩放影响。
-      image = _buildPageZoomSurface(
-        identity: (chapter.uuid, localIndex),
-        active: zoomActive,
-        contentBounds: (size) =>
-            _desktopSinglePageBounds(size, chapter.contents[localIndex]),
-        child: image,
-      );
-    }
-    final imageGesture = _ReaderImageGesture(
-      key: ValueKey('reader-image-${chapter.uuid}-$localIndex'),
-      onSingleTap: _isPageMode
-          ? _handlePageModeTapAt
-          : _handleReadingSurfaceTap,
-      onDoubleTap: () => _openImageViewer(chapter, localIndex),
-      child: image,
-    );
-    if (!enableLongPressZoom ||
-        readerLongPressZoomTargetForMode(isPageMode: _isPageMode) !=
-            ReaderLongPressZoomTarget.page) {
-      return imageGesture;
-    }
-    return _buildLongPressZoomSurface(
-      imageGesture,
-      active: zoomActive && !_pageImageZoomed,
-    );
-  }
-
-  String _wideSplitKey(ChapterDetail chapter, int index) =>
-      '${chapter.uuid}::$index';
-
-  /// 当前页是否属于“双页跨页图拆成单页显示”模式。
-  bool _isWideSplitPage(ChapterDetail chapter, int index) {
-    if (!_isPageMode ||
-        _isDoublePageMode ||
-        !_user.readerSplitWideSpreads ||
-        index < 0 ||
-        index >= chapter.contents.length) {
-      return false;
-    }
-    return _wideImageSources.contains(chapter.contents[index]);
-  }
-
-  WideSpreadHalf? _splitHalfFor(ChapterDetail chapter, int index) {
-    if (!_isWideSplitPage(chapter, index)) return null;
-    final half = _wideSplitHalfState[_wideSplitKey(chapter, index)] ?? 0;
-    return half == 1 ? WideSpreadHalf.left : WideSpreadHalf.right;
-  }
-
-  /// 当前宽图页面需要由手动拖动/点击翻页，而不是让 PageView 直接滑走，
-  /// 以便先在右半、左半之间切换后再进入下一张图。
-  bool get _splitWideTurnManual {
-    if (!_isPageMode ||
-        _isDoublePageMode ||
-        !_user.readerSplitWideSpreads ||
-        _chain.isEmpty ||
-        _chainIndex < 0 ||
-        _chainIndex >= _chain.length) {
-      return false;
-    }
-    return _isWideSplitPage(_chain[_chainIndex], _currentPage - 1);
-  }
-
-  ImageProvider<Object> _wrapAutoCropProvider(
-    ImageProvider<Object> provider,
-    String imageSource, {
-    required Size viewport,
-    required MangaCropViewportMode mode,
-    int reloadVersion = 0,
-  }) {
-    var result = provider;
-    final key =
-        '$imageSource|$reloadVersion|${_user.readerUpscaleEnabled ? 1 : 0}|'
-        '${viewport.width.round()}x${viewport.height.round()}|${mode.name}';
-    if (_user.readerAutoCropMargins) {
-      result = AutoCropImageProvider(
-        inner: result,
-        analysisKey: key,
-        viewportSize: viewport,
-        mode: mode,
-      );
-    }
-    return HighQualityResizeImageProvider(
-      inner: result,
-      analysisKey: key,
-      viewportSize: viewport,
-      mode: mode,
-      devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-    );
-  }
-
-  bool _isSplitScrollWide(String imageSource) =>
-      !_isPageMode &&
-      !_isHorizontalScrollMode &&
-      _user.readerSplitWideSpreads &&
-      _wideImageSources.contains(imageSource);
-
-  ImageProvider<Object> _splitHalfDisplayProvider({
-    required ImageProvider<Object> baseProvider,
-    required String imageSource,
-    required WideSpreadHalf half,
-    required int reloadVersion,
-    required Size viewport,
-    required MangaCropViewportMode mode,
-  }) {
-    final sizeSource = '$imageSource#${half.name}';
-    final halfProvider = WideHalfImageProvider(
-      inner: baseProvider,
-      half: half,
-      analysisKey:
-          '$imageSource|$reloadVersion|'
-          '${_user.readerUpscaleEnabled ? 1 : 0}|${half.name}',
-    );
-    return _wrapAutoCropProvider(
-      halfProvider,
-      sizeSource,
-      viewport: viewport,
-      mode: mode,
-      reloadVersion: reloadVersion,
-    );
-  }
-
-  Widget _buildScrollSplitHalf({
-    required ImageProvider<Object> provider,
-    required String sizeSource,
-    required double placeholderHeight,
-    required bool isLocal,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    return Image(
-      image: provider,
-      fit: BoxFit.fitWidth,
-      filterQuality: FilterQuality.high,
-      width: double.infinity,
-      frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-        if (frame == 0 && !_imageNaturalSizes.containsKey(sizeSource)) {
-          _resolveAndCacheImageSize(provider, sizeSource);
-        }
-        if (frame == null) {
-          return Container(
-            width: double.infinity,
-            height: placeholderHeight,
-            color: ReaderChrome.surface,
-          );
-        }
-        return child;
-      },
-      errorBuilder: (_, _, _) => Container(
-        width: double.infinity,
-        height: placeholderHeight,
-        color: cs.surfaceContainerHighest.withValues(alpha: 0.3),
-        child: Center(
-          child: Icon(Icons.broken_image, color: cs.onSurfaceVariant, size: 40),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildImage(
-    ChapterDetail chapter,
-    int localIndex, {
-    required int retryKey,
-    double? verticalImageWidth,
-    WideSpreadHalf? splitHalfOverride,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    final key = retryKey;
-    final imageSource = chapter.contents[localIndex];
-    final splitHalf =
-        splitHalfOverride ??
-        (_isWideSplitPage(chapter, localIndex)
-            ? _splitHalfFor(chapter, localIndex)
-            : null);
-    final splitScrollWide = _isSplitScrollWide(imageSource);
-    final sizeSource = splitHalf == null
-        ? imageSource
-        : '$imageSource#${splitHalf.name}';
-    final useFullViewport = _isPageMode || _isHorizontalScrollMode;
-    final imageFit = _isHorizontalScrollMode
-        ? BoxFit.fitHeight
-        : (useFullViewport ? BoxFit.contain : BoxFit.fitWidth);
-    final screenSize = MediaQuery.sizeOf(context);
-    final VoidCallback? onSizeResolved = _isDoublePageMode
-        ? _scheduleSpreadSizeRebuild
-        : _isPageMode && AppPlatform.supportsDesktopReaderInput
-        ? _scheduleDesktopPageBoundsRebuild
-        : null;
-    final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final doublePageHalf =
-        _isDoublePageMode && !_wideImageSources.contains(imageSource);
-    final Size resizeViewport;
-    final MangaCropViewportMode resizeMode;
-    if (_isHorizontalScrollMode) {
-      resizeViewport = Size(
-        screenSize.width,
-        screenSize.height * _user.reader.horizontalImageScale,
-      );
-      resizeMode = MangaCropViewportMode.fitHeight;
-    } else if (!_isPageMode) {
-      resizeViewport = Size(
-        verticalImageWidth ?? screenSize.width,
-        screenSize.height,
-      );
-      resizeMode = MangaCropViewportMode.fitWidth;
-    } else {
-      resizeViewport = doublePageHalf
-          ? Size(screenSize.width / 2, screenSize.height)
-          : screenSize;
-      resizeMode = MangaCropViewportMode.contain;
-    }
-    const maxDecodeDim = 4096;
-    final splitDecodeFactor = (splitHalf != null || splitScrollWide) ? 2 : 1;
-    final int cacheWidth;
-    final int? cacheHeight;
-    if (_isHorizontalScrollMode) {
-      cacheWidth = 1;
-      cacheHeight = math.min(
-        maxDecodeDim,
-        math.max(
-          1,
-          (screenSize.height *
-                  _user.reader.horizontalImageScale *
-                  devicePixelRatio *
-                  4 *
-                  splitDecodeFactor)
-              .round(),
-        ),
-      );
-    } else {
-      cacheHeight = null;
-      final logicalWidth = resizeViewport.width;
-      // 统一解码为约 4 倍视口像素尺寸（上限 4096），再由
-      // HighQualityResizeImageProvider 用面积平均缩到实际显示尺寸；放大采样
-      // 是为了让宽幅双页等大图尽量按原尺寸解码，避免 Flutter 引擎按 2 倍
-      // 目标低质量预缩放产生摩尔纹，同时不依赖解码后的自然尺寸，避免窗口
-      // 变化或尺寸回调后重复解码。
-      final clampedWidth = logicalWidth.clamp(1.0, screenSize.width);
-      cacheWidth = math.min(
-        maxDecodeDim,
-        math.max(
-          1,
-          (clampedWidth * devicePixelRatio * 4 * splitDecodeFactor).round(),
-        ),
-      );
-    }
-
-    // 竖向滚动模式下，占位符使用预估高度以防页面跳动；翻页模式占满
-    // viewport 不需要估算。横向滚动模式高度虽由外层 SizedBox 约束，
-    // 但宽度无约束，占位符会塌缩成加载指示器的宽度，图片加载完成后
-    // 宽度突变导致页面跳动，因此需要预估宽度。
-    final basePlaceholderH = !useFullViewport
-        ? _estimatedPlaceholderHeight(
-            imageSource,
-            verticalImageWidth ?? screenSize.width,
-          )
-        : null;
-    final estimatedPlaceholderH = basePlaceholderH == null
-        ? null
-        : basePlaceholderH * (splitScrollWide ? 4 : 1);
-    final halfPlaceholderH = estimatedPlaceholderH == null
-        ? 400.0
-        : estimatedPlaceholderH / 2;
-    final estimatedPlaceholderW = _isHorizontalScrollMode
-        ? _estimatedPlaceholderWidth(imageSource)
-        : null;
-
-    Widget image;
-
-    if (chapter.isDownloaded) {
-      _clearImageRetryState(key);
-      final rawLocalProvider = localReaderImageProvider(
-        imageSource,
-        upscale: _user.readerUpscaleEnabled,
-      );
-      final baseLocalProvider = ResizeImage.resizeIfNeeded(
-        _isHorizontalScrollMode ? null : cacheWidth,
-        cacheHeight,
-        rawLocalProvider,
-      );
-      if (splitScrollWide) {
-        final reloadVersion = _imageReloadVersions[key] ?? 0;
-        final rightProvider = _splitHalfDisplayProvider(
-          baseProvider: baseLocalProvider,
-          imageSource: imageSource,
-          half: WideSpreadHalf.right,
-          reloadVersion: reloadVersion,
-          viewport: resizeViewport,
-          mode: resizeMode,
-        );
-        final leftProvider = _splitHalfDisplayProvider(
-          baseProvider: baseLocalProvider,
-          imageSource: imageSource,
-          half: WideSpreadHalf.left,
-          reloadVersion: reloadVersion,
-          viewport: resizeViewport,
-          mode: resizeMode,
-        );
-        image = Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildScrollSplitHalf(
-              provider: rightProvider,
-              sizeSource: '$imageSource#right',
-              placeholderHeight: halfPlaceholderH,
-              isLocal: true,
-            ),
-            _buildScrollSplitHalf(
-              provider: leftProvider,
-              sizeSource: '$imageSource#left',
-              placeholderHeight: halfPlaceholderH,
-              isLocal: true,
-            ),
-          ],
-        );
-      } else {
-        final displayBase = splitHalf == null
-            ? baseLocalProvider
-            : WideHalfImageProvider(
-                inner: baseLocalProvider,
-                half: splitHalf,
-                analysisKey:
-                    '$imageSource|${_imageReloadVersions[key] ?? 0}|'
-                    '${_user.readerUpscaleEnabled ? 1 : 0}|${splitHalf.name}',
-              );
-        final localProvider = _wrapAutoCropProvider(
-          displayBase,
-          sizeSource,
-          viewport: resizeViewport,
-          mode: resizeMode,
-          reloadVersion: _imageReloadVersions[key] ?? 0,
-        );
-        image = Image(
-          image: localProvider,
-          fit: imageFit,
-          filterQuality: FilterQuality.high,
-          width: _isHorizontalScrollMode ? null : double.infinity,
-          height: useFullViewport ? double.infinity : null,
-          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-            // 图片首帧渲染后，异步解析原始尺寸并缓存。
-            if (frame == 0 && !_imageNaturalSizes.containsKey(sizeSource)) {
-              _resolveAndCacheImageSize(
-                localProvider,
-                sizeSource,
-                onResolved: onSizeResolved,
-              );
-            }
-            // 解码是异步的：首帧前本地图片尺寸为 0，而 0 尺寸 item 不会
-            // 消耗列表的缓存预算，整章 item 会被一次性构建并解码，滚动位置的
-            // 估算随之失真，快速滑动时被连续修正推到远超手势距离的页码。
-            // 与网络图占位同理，首帧前用预估尺寸占位。
-            if (frame == null) {
-              return Container(
-                width: _isHorizontalScrollMode
-                    ? estimatedPlaceholderW
-                    : double.infinity,
-                height: useFullViewport
-                    ? double.infinity
-                    : (estimatedPlaceholderH ?? 400),
-                // 与背景同色即视觉隐形；保留 ColoredBox 是为了让加载区域
-                // 维持点击热区（透明时点击会穿透到列表手势）。
-                color: ReaderChrome.surface,
-              );
-            }
-            return child;
-          },
-          errorBuilder: (_, _, _) => Container(
-            width: estimatedPlaceholderW,
-            height: estimatedPlaceholderH ?? 400,
-            color: cs.surfaceContainerHighest.withValues(alpha: 0.3),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.broken_image,
-                    color: cs.onSurfaceVariant,
-                    size: 48,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    AppLocalizations.of(context)!.readerLocalImageMissing,
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  FilledButton.tonalIcon(
-                    onPressed: () => _copyImageUrl(chapter, localIndex),
-                    icon: const Icon(Icons.copy_all_outlined, size: 18),
-                    label: Text(
-                      AppLocalizations.of(context)!.readerCopyImagePath,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        );
-      }
-    } else {
-      image = CachedNetworkImage(
-        key: ValueKey(
-          '${chapter.uuid}-$localIndex-${_imageReloadVersions[key] ?? 0}',
-        ),
-        imageUrl: imageSource,
-        cacheManager: _readerImageCacheManager,
-        fit: imageFit,
-        memCacheWidth: _isHorizontalScrollMode ? null : cacheWidth,
-        memCacheHeight: cacheHeight,
-        width: _isHorizontalScrollMode ? null : double.infinity,
-        height: useFullViewport ? double.infinity : null,
-        // 交叉淡出期间 octo_image 会把真图居中叠在占位区域上，占位尺寸
-        // 估算偏大时已读侧留缝、淡出结束尺寸骤变引发跳动。过渡缩短到
-        // 250ms 减少灰罩停留，并配合过渡撑块让真图贴住已读侧边缘，
-        // 尺寸纠正只落在未读侧（见 _imageRevealAlignment）。
-        fadeInDuration: _ReaderPageState._imageTransitionDuration,
-        fadeOutDuration: _ReaderPageState._imageTransitionDuration,
-        imageBuilder: (_, imageProvider) {
-          _clearImageRetryState(key);
-          final reloadVersion = _imageReloadVersions[key] ?? 0;
-          // imageBuilder 回调拿到的是未缩放的原始 CachedNetworkImageProvider；
-          // 这里主动按目标显示尺寸解码，与 OctoImage 的缩放 provider 共用缓存，
-          // 避免整张原图被解码成超大纹理后在 GPU 上强行缩放。
-          final resizedNetworkProvider = ResizeImage.resizeIfNeeded(
-            _isHorizontalScrollMode ? null : cacheWidth,
-            cacheHeight,
-            imageProvider,
-          );
-          if (splitScrollWide) {
-            final rightProvider = _splitHalfDisplayProvider(
-              baseProvider: resizedNetworkProvider,
-              imageSource: imageSource,
-              half: WideSpreadHalf.right,
-              reloadVersion: reloadVersion,
-              viewport: resizeViewport,
-              mode: resizeMode,
-            );
-            final leftProvider = _splitHalfDisplayProvider(
-              baseProvider: resizedNetworkProvider,
-              imageSource: imageSource,
-              half: WideSpreadHalf.left,
-              reloadVersion: reloadVersion,
-              viewport: resizeViewport,
-              mode: resizeMode,
-            );
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                _buildScrollSplitHalf(
-                  provider: rightProvider,
-                  sizeSource: '$imageSource#right',
-                  placeholderHeight: halfPlaceholderH,
-                  isLocal: false,
-                ),
-                _buildScrollSplitHalf(
-                  provider: leftProvider,
-                  sizeSource: '$imageSource#left',
-                  placeholderHeight: halfPlaceholderH,
-                  isLocal: false,
-                ),
-              ],
-            );
-          }
-          final displayBase = splitHalf == null
-              ? resizedNetworkProvider
-              : WideHalfImageProvider(
-                  inner: resizedNetworkProvider,
-                  half: splitHalf,
-                  analysisKey:
-                      '$imageSource|$reloadVersion|'
-                      '${_user.readerUpscaleEnabled ? 1 : 0}|${splitHalf.name}',
-                );
-          final displayProvider = _wrapAutoCropProvider(
-            displayBase,
-            sizeSource,
-            viewport: resizeViewport,
-            mode: resizeMode,
-            reloadVersion: reloadVersion,
-          );
-          // 图片加载成功后，异步解析其原始尺寸并缓存。
-          // 双页模式下若此前尺寸解析失败（如首轮网络抖动），自动重试成功后
-          // 补一次重排，避免宽高比和宽图分组停留在兜底值。
-          if (!_imageNaturalSizes.containsKey(sizeSource)) {
-            _resolveAndCacheImageSize(
-              displayProvider,
-              sizeSource,
-              onResolved: onSizeResolved,
-            );
-          }
-          final loadedImage = Image(
-            image: displayProvider,
-            fit: imageFit,
-            filterQuality: FilterQuality.high,
-            width: _isHorizontalScrollMode ? null : double.infinity,
-            height: useFullViewport ? double.infinity : null,
-            frameBuilder: _user.readerAutoCropMargins
-                ? (context, child, frame, wasSynchronouslyLoaded) {
-                    if (wasSynchronouslyLoaded || frame != null) return child;
-                    // 自动裁边需要额外检测与裁剪时间，期间保持占位避免闪空。
-                    return Container(
-                      width: estimatedPlaceholderW,
-                      height: useFullViewport
-                          ? double.infinity
-                          : estimatedPlaceholderH,
-                      color: ReaderChrome.surface,
-                    );
-                  }
-                : null,
-          );
-          // 翻页模式图片占满视口、尺寸恒定，无需过渡撑块。
-          if (estimatedPlaceholderW == null && estimatedPlaceholderH == null) {
-            return loadedImage;
-          }
-          return ImageRevealHold(
-            alignment: _imageRevealAlignment,
-            holdWidth: estimatedPlaceholderW,
-            holdHeight: estimatedPlaceholderH,
-            holdDuration: _ReaderPageState._imageTransitionDuration,
-            child: loadedImage,
-          );
-        },
-        placeholder: (_, _) => Container(
-          width: estimatedPlaceholderW,
-          height: estimatedPlaceholderH ?? 400,
-          // 与背景同色即视觉隐形；保留 ColoredBox 是为了让加载区域
-          // 维持点击热区（透明时点击会穿透到列表手势）。
-          color: ReaderChrome.surface,
-          child: const Center(child: ExpressiveLoadingIndicator()),
-        ),
-        errorWidget: (_, _, error) {
-          final attempts = _imageRetryCounts[key] ?? 0;
-          final retryLimit = _user.imageRetryCount;
-          final canAutoRetry = attempts < retryLimit;
-          if (canAutoRetry) {
-            _scheduleImageRetry(key);
-          }
-          final pageLabel = '${chapter.name} · ${localIndex + 1}';
-          final failedLabel =
-              '${AppLocalizations.of(context)!.loadingFailed}：'
-              '${NetworkError.message(error)}\n$pageLabel';
-
-          return Container(
-            width: estimatedPlaceholderW,
-            height: estimatedPlaceholderH ?? 400,
-            color: cs.surfaceContainerHighest.withValues(alpha: 0.3),
-            child: Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.broken_image,
-                    color: cs.onSurfaceVariant,
-                    size: 48,
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Text(
-                    canAutoRetry
-                        ? AppLocalizations.of(
-                            context,
-                          )!.readerImageRetrying(attempts + 1, retryLimit)
-                        : failedLabel,
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: cs.onSurfaceVariant, fontSize: 12),
-                  ),
-                  if (!canAutoRetry) ...[
-                    const SizedBox(height: AppSpacing.md),
-                    FilledButton.tonalIcon(
-                      onPressed: () => _retryImage(chapter, localIndex, key),
-                      icon: const Icon(Icons.refresh, size: 18),
-                      label: Text(
-                        AppLocalizations.of(context)!.readerReloadImage,
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    FilledButton.tonalIcon(
-                      onPressed: () => _copyImageUrl(chapter, localIndex),
-                      icon: const Icon(Icons.copy_all_outlined, size: 18),
-                      label: Text(
-                        AppLocalizations.of(context)!.readerCopyImageUrl,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    }
-    // 深色模式亮度遮罩
-    if (_isDarkMode && _user.readerDimming > 0) {
-      image = Stack(
-        children: [
-          image,
-          Positioned.fill(
-            child: IgnorePointer(
-              child: ColoredBox(
-                color: ReaderChrome.dimOverlay(_user.readerDimming),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    return image;
   }
 }

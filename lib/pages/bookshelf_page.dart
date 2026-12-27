@@ -22,6 +22,7 @@ import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
 import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
+import '../theme/liquid_glass_tokens.dart';
 import '../utils/app_logger.dart';
 import '../utils/bookshelf_read_state.dart';
 import '../utils/network_error.dart';
@@ -34,9 +35,13 @@ import '../widgets/branch_bottom_slack.dart';
 import '../widgets/comic_card_skeleton.dart';
 import '../widgets/comic_hero_tags.dart';
 import '../widgets/error_retry_view.dart';
+import '../widgets/home_panel_kit.dart';
+import '../widgets/liquid_glass_kit.dart';
+import '../widgets/liquid_ui_controls.dart';
 import '../widgets/load_more_footer.dart';
 import '../widgets/login_expired_dialog.dart';
 import '../widgets/ordering_tile.dart';
+import '../widgets/studio_motion.dart';
 import '../widgets/update_badge.dart';
 import 'bookshelf_favorites_page.dart';
 import 'home_page.dart';
@@ -58,16 +63,38 @@ class BookshelfPage extends StatefulWidget {
 }
 
 class _BookshelfRootState extends State<BookshelfPage> {
+  UserManager? _user;
+  bool _showNovel = false;
+
+  void _onUserChanged() {
+    final next = _user?.showNovel ?? false;
+    if (next != _showNovel && mounted) {
+      setState(() => _showNovel = next);
+    }
+  }
+
+  void _bindUser(UserManager user) {
+    if (identical(_user, user)) return;
+    _user?.removeListener(_onUserChanged);
+    _user = user;
+    _showNovel = user.showNovel;
+    user.addListener(_onUserChanged);
+  }
+
+  @override
+  void dispose() {
+    _user?.removeListener(_onUserChanged);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) => Consumer(
     builder: (context, ref, _) {
       final user = ref.watch(userManagerProvider);
-      return ListenableBuilder(
-        listenable: user,
-        builder: (_, _) => _BookshelfTabs(
-          initialTab: widget.initialTab,
-          showNovel: user.showNovel,
-        ),
+      _bindUser(user);
+      return _BookshelfTabs(
+        initialTab: widget.initialTab,
+        showNovel: _showNovel,
       );
     },
   );
@@ -171,69 +198,81 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
       if (tab == BookshelfTab.local) {
         return localTotal > 0 ? '$text ($localTotal)' : text;
       }
-      if (tab == BookshelfTab.favorite) {
-        return formatBookshelfTabLabel(text, _counts[tab]);
-      }
       return formatBookshelfTabLabel(text, _counts[tab]);
     }
 
-    return Scaffold(
-      appBar: AppBar(
+    final isDark = cs.brightness == Brightness.dark;
+    final tt = Theme.of(context).textTheme;
+    final wide = MediaQuery.sizeOf(context).width >= 720;
+    final baseTheme = Theme.of(context);
+    final glassTheme = baseTheme.copyWith(
+      scaffoldBackgroundColor: Colors.transparent,
+      appBarTheme: baseTheme.appBarTheme.copyWith(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+      ),
+    );
+
+    return StudioAmbientBackdrop(
+      child: Theme(
+        data: glassTheme,
+        child: Scaffold(
+          appBar: AppBar(
         automaticallyImplyLeading: false,
         toolbarHeight: 0,
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(60),
+          preferredSize: Size.fromHeight(wide ? 66 : 62),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              4,
-              AppSpacing.lg,
-              8,
+            padding: EdgeInsets.fromLTRB(
+              wide ? 28 : AppSpacing.lg,
+              10,
+              wide ? 28 : AppSpacing.lg,
+              10,
             ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: cs.surfaceContainer,
-                borderRadius: AppRadius.fullR,
-              ),
-              child: TabBar(
-                controller: _tabs,
-                labelPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                ),
-                dividerColor: Colors.transparent,
-                indicatorSize: TabBarIndicatorSize.tab,
-                indicatorPadding: const EdgeInsets.all(4),
-                indicator: BoxDecoration(
-                  color: cs.surfaceBright,
-                  borderRadius: AppRadius.fullR,
-                  boxShadow: AppShadows.sm(cs),
-                ),
-                labelColor: cs.primary,
-                unselectedLabelColor: cs.onSurfaceVariant,
-                labelStyle: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-                unselectedLabelStyle: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 14,
-                ),
-                splashBorderRadius: AppRadius.fullR,
-                onTap: (index) => setState(() {
-                  _selected = available[index];
-                  _visited.add(_selected);
-                }),
-                tabs: [
-                  for (final tab in available)
-                    Tab(
-                      child: Text(
-                        label(tab),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+            child: Row(
+              children: [
+                if (wide) ...[
+                  Text(
+                    l10n.bookshelfTabLabel,
+                    style: tt.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.5,
+                      color: cs.onSurface,
                     ),
+                  ),
+                  const Spacer(),
                 ],
-              ),
+                Expanded(
+                  flex: wide ? 0 : 1,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: wide ? 280 : double.infinity,
+                      minWidth: wide ? 220 : 0,
+                    ),
+                    child: LiquidGlassSegmented<int>(
+                      height: 40,
+                      padding: 3.5,
+                      expand: true,
+                      value: available.indexOf(_selected).clamp(0, available.length - 1),
+                      items: [
+                        for (int i = 0; i < available.length; i++)
+                          LiquidGlassSegmentedItem<int>(
+                            value: i,
+                            label: label(available[i]),
+                          ),
+                      ],
+                      onChanged: (index) {
+                        _tabs.animateTo(index);
+                        setState(() {
+                          _selected = available[index];
+                          _visited.add(_selected);
+                        });
+                      },
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
@@ -265,6 +304,8 @@ class _BookshelfTabsState extends ConsumerState<_BookshelfTabs>
             else
               const SizedBox.shrink(),
         ],
+      ),
+        ),
       ),
     );
   }

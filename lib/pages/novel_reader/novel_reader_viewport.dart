@@ -156,7 +156,7 @@ class NovelReaderViewportState extends State<NovelReaderViewport> {
     final previous = _dialogue?.layoutKey;
     _dialogue = resolveNovelDialoguePresentation(
       widget.settings,
-      dark: MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+      dark: Theme.of(context).brightness == Brightness.dark,
       foreground: widget.palette.foreground,
       background: widget.palette.background,
     );

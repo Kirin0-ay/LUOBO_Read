@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:ui' as ui;
 
 import 'package:crypto/crypto.dart';
@@ -11,6 +12,8 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app_logger.dart';
 import 'comic_archive_source.dart';
+import 'manga_watermark_removal.dart';
+import 'remote_library_endpoints.dart';
 import 'upscale_engine.dart';
 import 'upscale_service.dart';
 
@@ -63,14 +66,15 @@ String _sourceFilePath(String source) {
   return source;
 }
 
-String _cacheKeyFor(String source) {
+String _cacheKeyFor(String source, {bool removeWatermark = false}) {
   final file = File(_sourceFilePath(source));
   var stamp = '';
   try {
     final stat = file.statSync();
     stamp = '${stat.modified.microsecondsSinceEpoch}:${stat.size}';
   } catch (_) {}
-  return sha1.convert(utf8.encode('$source|$stamp')).toString();
+  final wmTag = removeWatermark ? '|rmwm1' : '';
+  return sha1.convert(utf8.encode('$source|$stamp$wmTag')).toString();
 }
 
 String _mimeTypeOfBytes(Uint8List bytes) {
@@ -115,22 +119,36 @@ Future<Directory> _defaultCacheDirectory() async {
   return dir;
 }
 
-Future<File> _cacheFileFor(String source, {Directory? cacheDirectory}) async {
+Future<File> _cacheFileFor(
+  String source, {
+  bool removeWatermark = false,
+  Directory? cacheDirectory,
+}) async {
   final dir = cacheDirectory ?? await _defaultCacheDirectory();
   if (!await dir.exists()) await dir.create(recursive: true);
-  return File(p.join(dir.path, '${_cacheKeyFor(source)}.img'));
+  return File(
+    p.join(
+      dir.path,
+      '${_cacheKeyFor(source, removeWatermark: removeWatermark)}.img',
+    ),
+  );
 }
 
 const _maxLocalUpscaleCachePages = 100;
 
 Future<void> _pruneCacheDirectory(Directory directory, File keep) async {
   try {
-    final entries = <({File file, DateTime modified})>[];
+    final files = <File>[];
     await for (final entity in directory.list(followLinks: false)) {
       if (entity is! File || !entity.path.endsWith('.img')) continue;
+      files.add(entity);
+    }
+    if (files.length <= _maxLocalUpscaleCachePages) return;
+    final entries = <({File file, DateTime modified})>[];
+    for (final file in files) {
       try {
-        final stat = await entity.stat();
-        entries.add((file: entity, modified: stat.modified));
+        final stat = await file.stat();
+        entries.add((file: file, modified: stat.modified));
       } catch (_) {}
     }
     if (entries.length <= _maxLocalUpscaleCachePages) return;
@@ -158,7 +176,7 @@ Future<void> _writeCacheFile(File file, Uint8List bytes) async {
     '${file.path}.tmp.${DateTime.now().microsecondsSinceEpoch}',
   );
   try {
-    await temp.writeAsBytes(bytes, flush: true);
+    await temp.writeAsBytes(bytes);
     try {
       await temp.rename(file.path);
     } on FileSystemException {
@@ -181,12 +199,13 @@ Future<Uint8List> loadLocalPageBytes(
   String source, {
   required bool upscale,
   bool lowPriority = false,
+  bool removeWatermark = false,
   LocalUpscaler? upscaler,
   Directory? cacheDirectory,
 }) {
   if (!upscale) return _loadLocalPageBytesImpl(source, upscale: false);
   final key =
-      '${cacheDirectory?.path ?? ''}|${_cacheKeyFor(source)}'
+      '${cacheDirectory?.path ?? ''}|${_cacheKeyFor(source, removeWatermark: removeWatermark)}'
       '|${LocalUpscaleSession.activeToken}';
   final existing = _inflightLocalLoads[key];
   if (existing != null) return existing;
@@ -194,6 +213,7 @@ Future<Uint8List> loadLocalPageBytes(
     source,
     upscale: true,
     lowPriority: lowPriority,
+    removeWatermark: removeWatermark,
     upscaler: upscaler,
     cacheDirectory: cacheDirectory,
   );
@@ -211,6 +231,7 @@ Future<Uint8List> _loadLocalPageBytesImpl(
   String source, {
   required bool upscale,
   bool lowPriority = false,
+  bool removeWatermark = false,
   LocalUpscaler? upscaler,
   Directory? cacheDirectory,
 }) async {
@@ -218,10 +239,21 @@ Future<Uint8List> _loadLocalPageBytesImpl(
 
   File? cacheFile;
   try {
-    cacheFile = await _cacheFileFor(source, cacheDirectory: cacheDirectory);
+    cacheFile = await _cacheFileFor(
+      source,
+      removeWatermark: removeWatermark,
+      cacheDirectory: cacheDirectory,
+    );
     if (await cacheFile.exists()) {
       final cached = await cacheFile.readAsBytes();
-      if (cached.isNotEmpty) return cached;
+      if (cached.isNotEmpty) {
+        unawaited(
+          cacheFile
+              .setLastModified(DateTime.now())
+              .then<void>((_) {}, onError: (Object _) {}),
+        );
+        return cached;
+      }
     }
   } catch (error, stack) {
     unawaited(
@@ -233,7 +265,13 @@ Future<Uint8List> _loadLocalPageBytesImpl(
     );
   }
 
-  final original = await LocalImageSource.readBytes(source);
+  var original = await LocalImageSource.readBytes(source);
+  if (removeWatermark) {
+    final cleaned = await Isolate.run(
+      () => removeBottomRightWatermarkFromImageBytes(original),
+    );
+    if (cleaned != null && cleaned.isNotEmpty) original = cleaned;
+  }
   try {
     final contentType = _mimeTypeOfBytes(original);
     final token = LocalUpscaleSession.activeToken;
@@ -281,13 +319,24 @@ Future<Directory> _defaultRemotePageCacheDirectory() async {
   return dir;
 }
 
+/// 电脑书库磁盘缓存键与主机无关：局域网与 Tailscale 切换时复用同一份手机缓存。
+String _remoteCacheKeyFor(String url) {
+  if (looksLikeRemoteLibraryUrl(url)) {
+    final uri = Uri.tryParse(url);
+    if (uri != null && uri.pathSegments.length >= 3) {
+      return uri.pathSegments.join('/');
+    }
+  }
+  return url;
+}
+
 Future<File> _remotePageCacheFileFor(
   String url, {
   Directory? cacheDirectory,
 }) async {
   final dir = cacheDirectory ?? await _defaultRemotePageCacheDirectory();
   if (!await dir.exists()) await dir.create(recursive: true);
-  final hash = sha1.convert(utf8.encode(url)).toString();
+  final hash = sha1.convert(utf8.encode(_remoteCacheKeyFor(url))).toString();
   return File(p.join(dir.path, '$hash.img'));
 }
 
@@ -324,7 +373,14 @@ Future<Uint8List> _loadRemotePageBytesImpl(
     );
     if (await cacheFile.exists()) {
       final cached = await cacheFile.readAsBytes();
-      if (cached.isNotEmpty) return cached;
+      if (cached.isNotEmpty) {
+        unawaited(
+          cacheFile
+              .setLastModified(DateTime.now())
+              .then<void>((_) {}, onError: (Object _) {}),
+        );
+        return cached;
+      }
     }
   } catch (error, stack) {
     unawaited(
@@ -382,11 +438,15 @@ Future<Directory> _defaultRemoteUpscaledCacheDirectory() async {
 
 Future<File> _remoteUpscaledCacheFileFor(
   String source, {
+  bool removeWatermark = false,
   Directory? cacheDirectory,
 }) async {
   final dir = cacheDirectory ?? await _defaultRemoteUpscaledCacheDirectory();
   if (!await dir.exists()) await dir.create(recursive: true);
-  final hash = sha1.convert(utf8.encode(source)).toString();
+  final wmTag = removeWatermark ? '|rmwm1' : '';
+  final hash = sha1
+      .convert(utf8.encode('${_remoteCacheKeyFor(source)}$wmTag'))
+      .toString();
   return File(p.join(dir.path, '$hash.img'));
 }
 
@@ -397,14 +457,17 @@ final Map<String, Future<Uint8List>> _inflightRemoteUpscaledLoads = {};
 Future<Uint8List> loadRemoteUpscaledPageBytes(
   String source, {
   bool lowPriority = false,
+  bool? removeWatermark,
   Directory? cacheDirectory,
 }) {
-  final key = '${cacheDirectory?.path ?? ''}|$source';
+  final rmwm = removeWatermark ?? RemoteLibraryEndpoints.removeWatermarkEnabled;
+  final key = '${cacheDirectory?.path ?? ''}|$source|${rmwm ? 1 : 0}';
   final existing = _inflightRemoteUpscaledLoads[key];
   if (existing != null) return existing;
   final future = _loadRemoteUpscaledPageBytesImpl(
     source,
     lowPriority: lowPriority,
+    removeWatermark: rmwm,
     cacheDirectory: cacheDirectory,
   );
   late final Future<Uint8List> tracked;
@@ -420,17 +483,26 @@ Future<Uint8List> loadRemoteUpscaledPageBytes(
 Future<Uint8List> _loadRemoteUpscaledPageBytesImpl(
   String source, {
   required bool lowPriority,
+  required bool removeWatermark,
   Directory? cacheDirectory,
 }) async {
   File? cacheFile;
   try {
     cacheFile = await _remoteUpscaledCacheFileFor(
       source,
+      removeWatermark: removeWatermark,
       cacheDirectory: cacheDirectory,
     );
     if (await cacheFile.exists()) {
       final cached = await cacheFile.readAsBytes();
-      if (cached.isNotEmpty) return cached;
+      if (cached.isNotEmpty) {
+        unawaited(
+          cacheFile
+              .setLastModified(DateTime.now())
+              .then<void>((_) {}, onError: (Object _) {}),
+        );
+        return cached;
+      }
     }
   } catch (error, stack) {
     unawaited(
@@ -560,6 +632,7 @@ class RemoteLibraryUpscaledPageImageProvider
     final bytes = await loadRemoteUpscaledPageBytes(
       key.source,
       lowPriority: key.lowPriority,
+      removeWatermark: RemoteLibraryEndpoints.removeWatermarkEnabled,
     );
     if (bytes.isEmpty) {
       throw StateError('Remote upscaled image not found: ${key.source}');

@@ -63,27 +63,51 @@ extension _NetworkNodesSection on _NetworkPageState {
               cards[i],
             ],
           const SizedBox(height: AppSpacing.md),
-          SettingTileGroup(
-            children: [
-              SwitchListTile(
-                title: Text(l10n.networkAutoTestEnabled),
-                value: _user.network.autoTestEnabled,
-                onChanged: _user.network.setAutoTestEnabled,
+          Container(
+            decoration: BoxDecoration(
+              color: cs.brightness == Brightness.dark
+                  ? Colors.white.withValues(alpha: 0.045)
+                  : Colors.white.withValues(alpha: 0.58),
+              borderRadius: AppRadius.lgR,
+              border: Border.all(
+                color: cs.brightness == Brightness.dark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : Colors.black.withValues(alpha: 0.07),
               ),
-              if (_user.network.autoTestEnabled)
-                ListTile(
-                  title: Text(l10n.networkAutoTestInterval),
-                  trailing: SelectTile<int>(
-                    value: _user.network.autoTestIntervalHours,
-                    items: [
-                      for (final hours
-                          in NetworkSettings.autoTestIntervalOptions)
-                        SelectItem(hours, '${hours}h'),
-                    ],
-                    onChanged: _user.network.setAutoTestIntervalHours,
-                  ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                LiquidGlassSwitchListTile(
+                  title: Text(l10n.networkAutoTestEnabled),
+                  value: _user.network.autoTestEnabled,
+                  onChanged: _user.network.setAutoTestEnabled,
                 ),
-            ],
+                if (_user.network.autoTestEnabled) ...[
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: cs.brightness == Brightness.dark
+                        ? Colors.white.withValues(alpha: 0.07)
+                        : Colors.black.withValues(alpha: 0.06),
+                  ),
+                  ListTile(
+                    title: Text(l10n.networkAutoTestInterval),
+                    trailing: SelectTile<int>(
+                      value: _user.network.autoTestIntervalHours,
+                      items: [
+                        for (final hours
+                            in NetworkSettings.autoTestIntervalOptions)
+                          SelectItem(hours, '${hours}h'),
+                      ],
+                      onChanged: _user.network.setAutoTestIntervalHours,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ],
       ),
@@ -111,76 +135,90 @@ extension _NetworkNodesSection on _NetworkPageState {
     final average = _averageLatency(results);
     final isSelected = !isFixed && _user.apiRoute == routeIndex;
 
-    return Material(
-      // 描边宽度恒定：宽度随选中态变化会引起内容 1px 位移（页面抖动）。
-      color: isSelected
-          ? Color.alphaBlend(cs.primary.withValues(alpha: 0.10), cs.surface)
-          : Color.alphaBlend(
-              cs.surfaceContainerHighest.withValues(alpha: 0.25),
-              cs.surface,
-            ),
-      shape: RoundedRectangleBorder(
+    final isDark = cs.brightness == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: isSelected
+            ? cs.primary.withValues(alpha: isDark ? 0.14 : 0.10)
+            : (isDark
+                  ? Colors.white.withValues(alpha: 0.045)
+                  : Colors.white.withValues(alpha: 0.58)),
         borderRadius: AppRadius.lgR,
-        side: BorderSide(
+        border: Border.all(
           color: isSelected
-              ? cs.primary
-              : cs.outlineVariant.withValues(alpha: 0.7),
-          width: 2,
+              ? cs.primary.withValues(alpha: isDark ? 0.62 : 0.52)
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.09)
+                    : Colors.black.withValues(alpha: 0.08)),
+          width: 1.2,
         ),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        // 线路模式整卡点选切换线路；节点模式卡片仅作分组容器，不可点。
-        onTap: isFixed ? null : () => _user.setApiRoute(routeIndex),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildRouteHeader(
-                routeIndex: routeIndex,
-                average: average,
-                isSelected: isSelected,
-                l10n: l10n,
-                tt: tt,
-                cs: cs,
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              if (isFixed)
-                // 节点模式：节点胶囊可点选。
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    for (var i = 0; i < hosts.length; i++)
-                      _buildNodeChip(
-                        routeIndex: routeIndex,
-                        localIndex: i,
-                        host: hosts[i],
-                        latency: results[hosts[i]],
-                        l10n: l10n,
-                        tt: tt,
-                        cs: cs,
-                      ),
-                  ],
-                )
-              else
-                // 线路模式：节点延迟仅作展示，整卡点选。
-                Column(
-                  children: [
-                    for (var i = 0; i < hosts.length; i++)
-                      _buildNodeInfoRow(
-                        routeIndex: routeIndex,
-                        localIndex: i,
-                        host: hosts[i],
-                        latency: results[hosts[i]],
-                        l10n: l10n,
-                        tt: tt,
-                        cs: cs,
-                      ),
-                  ],
+        boxShadow: isSelected
+            ? [
+                BoxShadow(
+                  color: cs.primary.withValues(alpha: isDark ? 0.16 : 0.10),
+                  blurRadius: 14,
+                  spreadRadius: -2,
                 ),
-            ],
+              ]
+            : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: AppRadius.lgR,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          // 线路模式整卡点选切换线路；节点模式卡片仅作分组容器，不可点。
+          onTap: isFixed ? null : () => _user.setApiRoute(routeIndex),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildRouteHeader(
+                  routeIndex: routeIndex,
+                  average: average,
+                  isSelected: isSelected,
+                  l10n: l10n,
+                  tt: tt,
+                  cs: cs,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                if (isFixed)
+                  // 节点模式：节点胶囊可点选。
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.sm,
+                    children: [
+                      for (var i = 0; i < hosts.length; i++)
+                        _buildNodeChip(
+                          routeIndex: routeIndex,
+                          localIndex: i,
+                          host: hosts[i],
+                          latency: results[hosts[i]],
+                          l10n: l10n,
+                          tt: tt,
+                          cs: cs,
+                        ),
+                    ],
+                  )
+                else
+                  // 线路模式：节点延迟仅作展示，整卡点选。
+                  Column(
+                    children: [
+                      for (var i = 0; i < hosts.length; i++)
+                        _buildNodeInfoRow(
+                          routeIndex: routeIndex,
+                          localIndex: i,
+                          host: hosts[i],
+                          latency: results[hosts[i]],
+                          l10n: l10n,
+                          tt: tt,
+                          cs: cs,
+                        ),
+                    ],
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -228,15 +266,21 @@ extension _NetworkNodesSection on _NetworkPageState {
         ),
         if (isSelected)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
             decoration: BoxDecoration(
-              color: cs.primary,
-              borderRadius: AppRadius.xsR,
+              color: cs.primary.withValues(
+                alpha: cs.brightness == Brightness.dark ? 0.22 : 0.14,
+              ),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: cs.primary.withValues(alpha: 0.45),
+                width: 0.8,
+              ),
             ),
             child: Text(
               l10n.networkCurrentInUse,
               style: tt.labelSmall?.copyWith(
-                color: cs.onPrimary,
+                color: cs.primary,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -302,19 +346,23 @@ extension _NetworkNodesSection on _NetworkPageState {
     final color = untested ? cs.onSurfaceVariant : tone.color(cs);
     final title = l10n.networkNodeLabel(_nodeNumber(routeIndex, localIndex));
 
+    final isDark = cs.brightness == Brightness.dark;
     return Material(
       color: isSelected
-          ? Color.alphaBlend(cs.primary.withValues(alpha: 0.12), cs.surface)
-          : Color.alphaBlend(
-              cs.surfaceContainerHighest.withValues(alpha: 0.35),
-              cs.surface,
-            ),
+          ? cs.primary.withValues(alpha: isDark ? 0.18 : 0.12)
+          : (isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : Colors.white.withValues(alpha: 0.65)),
       shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.mdR,
+        borderRadius: BorderRadius.circular(999),
         // 描边宽度恒定，避免选中/取消时内容位移。
         side: BorderSide(
-          color: isSelected ? cs.primary : cs.outlineVariant,
-          width: 1.5,
+          color: isSelected
+              ? cs.primary.withValues(alpha: 0.6)
+              : (isDark
+                    ? Colors.white.withValues(alpha: 0.12)
+                    : Colors.black.withValues(alpha: 0.10)),
+          width: 1.2,
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -393,15 +441,20 @@ extension _NetworkNodesSection on _NetworkPageState {
     final entries = (_latencyResults[-1] ?? const <String, int?>{}).entries
         .toList();
 
+    final isDark = cs.brightness == Brightness.dark;
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          cs.surfaceContainerHighest.withValues(alpha: 0.25),
-          cs.surface,
-        ),
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.045)
+            : Colors.white.withValues(alpha: 0.58),
         borderRadius: AppRadius.lgR,
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.7)),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.09)
+              : Colors.black.withValues(alpha: 0.08),
+          width: 1.2,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

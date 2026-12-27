@@ -28,7 +28,8 @@ class RemoteLibraryHttp {
 
   static HttpClient _createClient() => HttpClient()
     ..connectionTimeout = const Duration(seconds: 12)
-    ..idleTimeout = const Duration(seconds: 12);
+    ..idleTimeout = const Duration(seconds: 60)
+    ..maxConnectionsPerHost = 6;
 
   static void _reset(HttpClient failed) {
     if (identical(_client, failed)) {

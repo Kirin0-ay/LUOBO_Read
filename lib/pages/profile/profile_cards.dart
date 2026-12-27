@@ -8,50 +8,50 @@ extension _ProfileCards on _ProfilePageState {
   Widget _buildDesktopWorkbench(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
+    final isDark = cs.brightness == Brightness.dark;
+    final reduced = prefersReducedMotion(context);
     final topInset = MediaQuery.of(context).padding.top;
+    final baseTheme = Theme.of(context);
+    final glassPaneTheme = baseTheme.copyWith(
+      scaffoldBackgroundColor: Colors.transparent,
+      appBarTheme: baseTheme.appBarTheme.copyWith(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+      ),
+    );
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(16, topInset + 12, 16, 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: 248,
-            child: Container(
-              decoration: BoxDecoration(
-                color: cs.surfaceBright,
-                borderRadius: AppRadius.xlR,
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.85),
-                ),
-                boxShadow: AppShadows.sm(cs),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
+    final isMobile = Platform.isAndroid || Platform.isIOS;
+    final middleRailContent = DecoratedBox(
+      decoration: BoxDecoration(
+        color: isDark
+            ? (reduced ? const Color(0xEB0E1018) : const Color(0x8C10131D))
+            : Colors.white.withValues(alpha: reduced ? 0.88 : 0.54),
+        border: Border(
+          right: BorderSide(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.09)
+                : Colors.white.withValues(alpha: 0.78),
+          ),
+        ),
+      ),
+      child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(10, 14, 10, 12),
+                      padding: const EdgeInsets.fromLTRB(12, 18, 12, 12),
                       children: [
-                        _buildDesktopGroupLabel(l10n.bookshelfTabLabel),
-                        _buildDesktopNavItem(
-                          key: const ValueKey('profile-pc-library-entry'),
-                          pane: _DesktopProfilePane.remoteLibrary,
-                          assetPath: AppIcons.pcLibrary,
-                          label: l10n.remoteLibraryTitle,
-                        ),
-                        _buildDesktopNavItem(
-                          pane: _DesktopProfilePane.downloadCenter,
-                          assetPath: AppIcons.download,
-                          label: l10n.downloadCenterTitle,
-                        ),
-                        _buildDesktopNavItem(
-                          pane: _DesktopProfilePane.bookmarks,
-                          assetPath: AppIcons.bookmarkOutline,
-                          label: l10n.bookmarksTitle,
-                        ),
-                        const SizedBox(height: 12),
+                        if (isMobile) ...[
+                          _buildDesktopGroupLabel(l10n.bookshelfTabLabel),
+                          _buildDesktopNavItem(
+                            key: const ValueKey('profile-pc-library-entry'),
+                            pane: _DesktopProfilePane.remoteLibrary,
+                            assetPath: AppIcons.pcLibrary,
+                            label: l10n.remoteLibraryTitle,
+                          ),
+                          const SizedBox(height: 14),
+                        ],
                         _buildDesktopGroupLabel(l10n.generalTitle),
                         _buildDesktopNavItem(
                           pane: _DesktopProfilePane.general,
@@ -72,11 +72,6 @@ extension _ProfileCards on _ProfilePageState {
                           pane: _DesktopProfilePane.sources,
                           assetPath: AppIcons.source,
                           label: l10n.sourceManagerTitle,
-                        ),
-                        _buildDesktopNavItem(
-                          pane: _DesktopProfilePane.backup,
-                          icon: Icons.backup_outlined,
-                          label: l10n.backupTitle,
                         ),
                         if (Platform.isWindows)
                           _buildDesktopNavItem(
@@ -99,30 +94,56 @@ extension _ProfileCards on _ProfilePageState {
                       (_user.showNovel && _continueNovel != null)) ...[
                     Divider(
                       height: 1,
-                      color: cs.outlineVariant.withValues(alpha: 0.65),
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.08)
+                          : Colors.white.withValues(alpha: 0.65),
                     ),
                     _buildDesktopContinueFooter(l10n),
                   ],
                 ],
               ),
+            );
+
+    return Padding(
+      padding: EdgeInsets.only(top: topInset),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            width: 224,
+            child: ClipRect(
+              child: reduced
+                  ? middleRailContent
+                  : BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                      child: middleRailContent,
+                    ),
             ),
           ),
-          const SizedBox(width: 14),
           Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: cs.surfaceBright,
-                borderRadius: AppRadius.xlR,
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.85),
-                ),
-                boxShadow: AppShadows.sm(cs),
-              ),
-              clipBehavior: Clip.antiAlias,
+            child: Theme(
+              data: glassPaneTheme,
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 160),
+                duration: const Duration(milliseconds: 220),
                 switchInCurve: Curves.easeOutCubic,
                 switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) {
+                  final slide = Tween<Offset>(
+                    begin: const Offset(0, 0.018),
+                    end: Offset.zero,
+                  ).animate(animation);
+                  final scale = Tween<double>(
+                    begin: 0.988,
+                    end: 1.0,
+                  ).animate(animation);
+                  return FadeTransition(
+                    opacity: animation,
+                    child: SlideTransition(
+                      position: slide,
+                      child: ScaleTransition(scale: scale, child: child),
+                    ),
+                  );
+                },
                 child: KeyedSubtree(
                   key: ValueKey(_selectedPane),
                   child: _buildDesktopDetailPane(_selectedPane),
@@ -139,13 +160,14 @@ extension _ProfileCards on _ProfilePageState {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
       child: Text(
-        title,
+        title.toUpperCase(),
         style: tt.labelSmall?.copyWith(
-          color: cs.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
-          letterSpacing: 0.4,
+          fontSize: 11,
+          color: cs.onSurfaceVariant.withValues(alpha: 0.68),
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.8,
         ),
       ),
     );
@@ -159,30 +181,45 @@ extension _ProfileCards on _ProfilePageState {
     required String label,
   }) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = cs.brightness == Brightness.dark;
     final tt = Theme.of(context).textTheme;
     final selected = _selectedPane == pane;
     final iconColor = selected ? cs.primary : cs.onSurfaceVariant;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 3),
+      padding: const EdgeInsets.only(bottom: 2),
       child: Material(
         color: selected
-            ? cs.primary.withValues(alpha: 0.13)
+            ? (isDark
+                  ? Colors.white.withValues(alpha: 0.11)
+                  : Colors.white.withValues(alpha: 0.78))
             : Colors.transparent,
-        borderRadius: AppRadius.mdR,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(11),
+          side: selected
+              ? BorderSide(
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.12)
+                      : Colors.white.withValues(alpha: 0.90),
+                  width: 0.85,
+                )
+              : BorderSide.none,
+        ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: key,
           onTap: () => _selectDesktopPane(pane),
-          hoverColor: cs.primary.withValues(alpha: 0.06),
+          hoverColor: isDark
+              ? Colors.white.withValues(alpha: 0.04)
+              : cs.onSurface.withValues(alpha: 0.04),
           child: SizedBox(
-            height: 40,
+            height: 38,
             child: Row(
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
-                  width: 3,
-                  height: selected ? 18 : 0,
+                  width: 2.5,
+                  height: selected ? 16 : 0,
                   margin: const EdgeInsets.only(left: 4),
                   decoration: BoxDecoration(
                     color: cs.primary,
@@ -191,8 +228,8 @@ extension _ProfileCards on _ProfilePageState {
                 ),
                 const SizedBox(width: 10),
                 assetPath != null
-                    ? AppSvgIcon(assetPath, size: 19, color: iconColor)
-                    : Icon(icon, size: 19, color: iconColor),
+                    ? AppSvgIcon(assetPath, size: 17, color: iconColor)
+                    : Icon(icon, size: 17, color: iconColor),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
@@ -200,8 +237,9 @@ extension _ProfileCards on _ProfilePageState {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: tt.bodyMedium?.copyWith(
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? cs.primary : cs.onSurface,
+                      fontSize: 13.5,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? cs.onSurface : cs.onSurfaceVariant,
                     ),
                   ),
                 ),
@@ -262,35 +300,56 @@ extension _ProfileCards on _ProfilePageState {
     required TextTheme tt,
     required VoidCallback onTap,
   }) {
-    return Material(
-      color: cs.primary.withValues(alpha: 0.08),
-      borderRadius: AppRadius.mdR,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          child: Row(
-            children: [
-              Icon(icon, size: 16, color: cs.primary),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-                ),
+    final isDark = cs.brightness == Brightness.dark;
+    return StudioPressScale(
+      pressedScale: 0.97,
+      child: StudioSpotlightSurface(
+        borderRadius: BorderRadius.circular(10),
+        radius: 140,
+        child: Material(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.07)
+              : Colors.white.withValues(alpha: 0.66),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(11),
+            side: BorderSide(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.10)
+                  : Colors.white.withValues(alpha: 0.85),
+              width: 0.85,
+            ),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              child: Row(
+                children: [
+                  Icon(icon, size: 15, color: cs.onSurfaceVariant),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: cs.onSurface,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    progress,
+                    style: tt.labelSmall?.copyWith(
+                      color: cs.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 6),
-              Text(
-                progress,
-                style: tt.labelSmall?.copyWith(
-                  color: cs.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -307,13 +366,11 @@ extension _ProfileCards on _ProfilePageState {
       _DesktopProfilePane.about => const AboutPage(),
       _DesktopProfilePane.upscaleManager => const UpscaleManagerPage(),
       _DesktopProfilePane.remoteLibrary => const RemoteLibraryPage(),
-      _DesktopProfilePane.downloadCenter => const DownloadCenterPage(),
-      _DesktopProfilePane.bookmarks => const BookmarksPage(),
     };
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  //  Android 手机端：单手高效 Hub（账号头卡 + 继续阅读卡 + 3×2 快捷宫格 + 精简设置）
+  //  Android 手机端：清爽现代单手 Hub（顶栏 + 继续阅读合并卡 + 快捷工具坞 + 分组设置）
   // ═══════════════════════════════════════════════════════════════════════════
 
   Widget _buildMobileProfile(BuildContext context) {
@@ -321,24 +378,41 @@ extension _ProfileCards on _ProfilePageState {
     final topInset = MediaQuery.of(context).padding.top;
     final continueComic = _buildMobileContinueComicCard();
     final continueNovel = _buildMobileContinueNovelCard();
+    final continueItems = <Widget>[?continueComic, ?continueNovel];
 
     return CustomScrollView(
       slivers: [
-        SliverToBoxAdapter(child: SizedBox(height: topInset + 12)),
+        SliverToBoxAdapter(child: SizedBox(height: topInset + 8)),
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           sliver: SliverList.list(
             children: [
-              if (continueComic != null || continueNovel != null) ...[
-                ?continueComic,
-                if (continueComic != null && continueNovel != null)
-                  const SizedBox(height: AppSpacing.sm),
-                ?continueNovel,
-                const SizedBox(height: AppSpacing.md),
+              _buildMobileProfileHeader(l10n),
+              const SizedBox(height: 14),
+              if (continueItems.isNotEmpty) ...[
+                _buildMobileSectionLabel(
+                  l10n.continueReadingComic.replaceAll('漫画', ''),
+                ),
+                const SizedBox(height: 8),
+                StudioStaggeredReveal(
+                  delay: const Duration(milliseconds: 20),
+                  child: _buildMobileContinueGroup(continueItems),
+                ),
+                const SizedBox(height: 16),
               ],
-              _buildMobileQuickGrid(l10n),
-              const SizedBox(height: AppSpacing.md),
-              _buildMobileSettingsCard(l10n),
+              StudioStaggeredReveal(
+                delay: const Duration(milliseconds: 55),
+                child: _buildMobileQuickDock(l10n),
+              ),
+              const SizedBox(height: 18),
+              _buildMobileSectionLabel(
+                l10n.generalTitle == '通用' ? '设置' : l10n.generalTitle,
+              ),
+              const SizedBox(height: 8),
+              StudioStaggeredReveal(
+                delay: const Duration(milliseconds: 95),
+                child: _buildMobileSettingsCard(l10n),
+              ),
             ],
           ),
         ),
@@ -347,43 +421,161 @@ extension _ProfileCards on _ProfilePageState {
     );
   }
 
-  Widget _buildMobileQuickGrid(AppLocalizations l10n) {
-    final items = <Widget>[
-      _buildMobileQuickItem(
-        assetPath: AppIcons.download,
-        label: l10n.downloadCenterTitle,
-        tint: const Color(0xFF38BDF8),
-        onTap: () => context.pushNamed(AppRoutes.downloadCenter),
+  Widget _buildMobileProfileHeader(AppLocalizations l10n) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+      child: Row(
+        children: [
+          AppSvgIcon(AppIcons.navProfileFilled, color: cs.primary, size: 22),
+          const SizedBox(width: 8),
+          StudioBlurTextReveal(
+            child: Text(
+              l10n.profileTabLabel,
+              style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+            ),
+          ),
+        ],
       ),
-      _buildMobileQuickItem(
-        icon: Icons.history_rounded,
-        label: l10n.browseHistoryTitle,
-        tint: const Color(0xFFFF7A45),
-        onTap: () => context.pushNamed(AppRoutes.browseHistory),
-      ),
-      _buildMobileQuickItem(
-        assetPath: AppIcons.bookmarkOutline,
-        label: l10n.bookmarksTitle,
-        tint: const Color(0xFFFF6B8B),
-        onTap: () => context.pushNamed(AppRoutes.bookmarks),
-      ),
-      _buildMobileQuickItem(
-        key: const ValueKey('profile-pc-library-entry'),
-        assetPath: AppIcons.pcLibrary,
-        label: l10n.remoteLibraryTitle,
-        tint: const Color(0xFF818CF8),
-        onTap: () => context.pushNamed(AppRoutes.remoteLibrary),
-      ),
-    ];
+    );
+  }
 
-    return GridView.count(
-      crossAxisCount: 4,
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10,
-      crossAxisSpacing: 8,
-      childAspectRatio: 0.95,
-      children: items,
+  Widget _buildMobileSectionLabel(String title) {
+    final cs = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        title,
+        style: tt.labelMedium?.copyWith(
+          color: cs.onSurfaceVariant,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.3,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMobileGlassCard({
+    required BuildContext context,
+    required Widget child,
+  }) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final reduced = prefersReducedMotion(context);
+    final inner = DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.xlR,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? const [Color(0xB41A1E2A), Color(0x90121520)]
+              : [
+                  Colors.white.withValues(alpha: reduced ? 0.92 : 0.74),
+                  Colors.white.withValues(alpha: reduced ? 0.86 : 0.56),
+                ],
+        ),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.white.withValues(alpha: 0.86),
+        ),
+      ),
+      child: Material(color: Colors.transparent, child: child),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: AppRadius.xlR,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: isDark ? 0.26 : 0.055),
+            blurRadius: 22,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: AppRadius.xlR,
+        child: reduced
+            ? inner
+            : BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+                child: inner,
+              ),
+      ),
+    );
+  }
+
+  Widget _buildMobileContinueGroup(List<Widget> items) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = cs.brightness == Brightness.dark;
+    return _buildMobileGlassCard(
+      context: context,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            items[i],
+            if (i != items.length - 1)
+              Divider(
+                height: 1,
+                thickness: 0.5,
+                indent: 66,
+                endIndent: 16,
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.08)
+                    : cs.outlineVariant.withValues(alpha: 0.42),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMobileQuickDock(AppLocalizations l10n) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = cs.brightness == Brightness.dark;
+    final showRemote = Platform.isAndroid || Platform.isIOS;
+    return _buildMobileGlassCard(
+      context: context,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: IntrinsicHeight(
+          child: Row(
+            children: [
+              Expanded(
+                child: _buildMobileQuickItem(
+                  icon: Icons.history_rounded,
+                  label: l10n.browseHistoryTitle,
+                  tint: const Color(0xFFF97316),
+                  onTap: () => context.pushNamed(AppRoutes.browseHistory),
+                ),
+              ),
+              if (showRemote) ...[
+                VerticalDivider(
+                  width: 1,
+                  thickness: 0.5,
+                  indent: 10,
+                  endIndent: 10,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : cs.outlineVariant.withValues(alpha: 0.45),
+                ),
+                Expanded(
+                  child: _buildMobileQuickItem(
+                    key: const ValueKey('profile-pc-library-entry'),
+                    assetPath: AppIcons.pcLibrary,
+                    label: l10n.remoteLibraryTitle,
+                    tint: const Color(0xFF6366F1),
+                    onTap: () => context.pushNamed(AppRoutes.remoteLibrary),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -395,38 +587,37 @@ extension _ProfileCards on _ProfilePageState {
     required Color tint,
     required VoidCallback onTap,
   }) {
-    final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    return Material(
-      key: key,
-      color: cs.surfaceBright,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.lgR,
-        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.85)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _SettingIcon(
-                icon: icon,
-                assetPath: assetPath,
-                tint: tint,
-                boxSize: 38,
-              ),
-              const SizedBox(height: 8),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: tt.labelMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ],
+    return StudioClickSpark(
+      sparkRadius: 22,
+      child: StudioPressScale(
+        pressedScale: 0.96,
+        child: InkWell(
+          key: key,
+          onTap: onTap,
+          borderRadius: AppRadius.lgR,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _SettingIcon(
+                  icon: icon,
+                  assetPath: assetPath,
+                  tint: tint,
+                  boxSize: 38,
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: tt.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -434,50 +625,90 @@ extension _ProfileCards on _ProfilePageState {
   }
 
   Widget _buildMobileSettingsCard(AppLocalizations l10n) {
+    final cs = Theme.of(context).colorScheme;
+    final chevronColor = cs.onSurfaceVariant.withValues(alpha: 0.5);
+    Widget chevron() =>
+        Icon(Icons.chevron_right_rounded, color: chevronColor, size: 20);
+
     return SettingTileGroup(
+      unified: true,
+      outerRadius: AppRadius.xl,
       children: [
         ListTile(
-          leading: const _SettingIcon(assetPath: AppIcons.settings),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 2,
+          ),
+          leading: _SettingIcon(assetPath: AppIcons.settings, tint: cs.primary),
           title: Text(l10n.generalTitle),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: chevron(),
           onTap: () => context.pushNamed(AppRoutes.general),
         ),
         ListTile(
-          leading: const _SettingIcon(assetPath: AppIcons.theme),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 2,
+          ),
+          leading: const _SettingIcon(
+            assetPath: AppIcons.theme,
+            tint: Color(0xFFEC4899),
+          ),
           title: Text(l10n.appearanceTitle),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: chevron(),
           onTap: () => context.pushNamed(AppRoutes.appearance),
         ),
         ListTile(
-          leading: const _SettingIcon(icon: Icons.dns_rounded),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 2,
+          ),
+          leading: const _SettingIcon(
+            icon: Icons.dns_rounded,
+            tint: Color(0xFF0EA5E9),
+          ),
           title: Text(l10n.networkTitle),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: chevron(),
           onTap: () => context.pushNamed(AppRoutes.network),
         ),
         ListTile(
-          leading: const _SettingIcon(assetPath: AppIcons.source),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 2,
+          ),
+          leading: const _SettingIcon(
+            assetPath: AppIcons.source,
+            tint: Color(0xFFF59E0B),
+          ),
           title: Text(l10n.sourceManagerTitle),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: chevron(),
           onTap: () => context.pushNamed(AppRoutes.sources),
-        ),
-        ListTile(
-          leading: const _SettingIcon(icon: Icons.backup_outlined),
-          title: Text(l10n.backupTitle),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => context.pushNamed(AppRoutes.backup),
         ),
         if (Platform.isWindows)
           ListTile(
             key: const ValueKey('profile-upscale-manager-entry'),
-            leading: const _SettingIcon(assetPath: AppIcons.upscaleAi),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 2,
+            ),
+            leading: const _SettingIcon(
+              assetPath: AppIcons.upscaleAi,
+              tint: Color(0xFF8B5CF6),
+            ),
             title: Text(l10n.upscaleManagerTitle),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: chevron(),
             onTap: () => context.pushNamed(AppRoutes.upscaleManager),
           ),
         ListTile(
-          leading: const _SettingIcon(icon: Icons.info_rounded),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 2,
+          ),
+          leading: const _SettingIcon(
+            icon: Icons.info_rounded,
+            tint: Color(0xFF64748B),
+          ),
           title: Text(l10n.aboutTitle),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: chevron(),
           onTap: () => context.pushNamed(AppRoutes.about),
         ),
       ],
@@ -489,26 +720,23 @@ extension _ProfileCards on _ProfilePageState {
     if (entry == null) return null;
     final l10n = AppLocalizations.of(context)!;
     final cs = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
     final record = entry.record;
-    final parts = <String>[
-      if (entry.comicName.isNotEmpty) entry.comicName,
-      record.chapterName.trim().isNotEmpty
-          ? record.chapterName.trim()
-          : l10n.continueReadingChapterFallback,
-    ].where((s) => s.trim().isNotEmpty).toList();
+    final chapter = record.chapterName.trim().isNotEmpty
+        ? record.chapterName.trim()
+        : l10n.continueReadingChapterFallback;
+    final progress = record.totalPage > 1
+        ? '${record.page}/${record.totalPage}'
+        : l10n.continueReadingPageLabel(record.page);
 
     return _buildMobileContinueBanner(
       icon: Icons.menu_book_rounded,
-      title: l10n.continueReadingComic,
-      subtitle: _continueSubtitle(
-        name: parts.join(' · '),
-        progress: record.totalPage > 1
-            ? '${record.page}/${record.totalPage}'
-            : l10n.continueReadingPageLabel(record.page),
-        tt: tt,
-        cs: cs,
-      ),
+      accent: cs.primary,
+      badge: l10n.comicTabLabel,
+      title: entry.comicName.trim().isNotEmpty
+          ? entry.comicName.trim()
+          : l10n.continueReadingComic,
+      detail: chapter,
+      progress: progress,
       onTap: () => _continueReading(entry),
     );
   }
@@ -549,8 +777,6 @@ extension _ProfileCards on _ProfilePageState {
     required String chapter,
   }) {
     final l10n = AppLocalizations.of(context)!;
-    final tt = Theme.of(context).textTheme;
-    final cs = Theme.of(context).colorScheme;
     final location = novelHistoryLocation(
       bookName: book,
       volumeName: volume,
@@ -558,93 +784,121 @@ extension _ProfileCards on _ProfilePageState {
     );
     return _buildMobileContinueBanner(
       icon: Icons.auto_stories_rounded,
-      title: l10n.continueReadingNovel,
-      subtitle: _continueSubtitle(
-        name: location.isEmpty ? book.trim() : '${book.trim()} · $location',
-        progress: '${_novelPercent(progress.progress)}%',
-        tt: tt,
-        cs: cs,
-      ),
+      accent: const Color(0xFF6366F1),
+      badge: l10n.novelTitle,
+      title: book.trim().isNotEmpty ? book.trim() : l10n.continueReadingNovel,
+      detail: location.isEmpty ? l10n.continueReadingNovel : location,
+      progress: '${_novelPercent(progress.progress)}%',
       onTap: () => _continueNovelReading(progress),
     );
   }
 
   Widget _buildMobileContinueBanner({
     required IconData icon,
+    required Color accent,
+    required String badge,
     required String title,
-    required Widget subtitle,
+    required String detail,
+    required String progress,
     required VoidCallback onTap,
   }) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
-    return Material(
-      color: cs.primary.withValues(alpha: 0.09),
-      shape: RoundedRectangleBorder(
-        borderRadius: AppRadius.lgR,
-        side: BorderSide(color: cs.primary.withValues(alpha: 0.22)),
-      ),
-      clipBehavior: Clip.antiAlias,
+    return StudioPressScale(
+      pressedScale: 0.98,
       child: InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-          child: Row(
-            children: [
-              _SettingIcon(icon: icon, tint: cs.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: tt.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            _SettingIcon(icon: icon, tint: accent, boxSize: 40),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    subtitle,
-                  ],
-                ),
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.12),
+                          borderRadius: AppRadius.fullR,
+                        ),
+                        child: Text(
+                          badge,
+                          style: tt.labelSmall?.copyWith(
+                            color: accent,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.meta(
+                            tt,
+                          )?.copyWith(color: cs.onSurfaceVariant),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        progress,
+                        maxLines: 1,
+                        style: tt.labelSmall?.copyWith(
+                          color: accent,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Icon(Icons.play_arrow_rounded, color: cs.primary, size: 22),
-            ],
-          ),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              width: 32,
+              height: 32,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.play_arrow_rounded, color: accent, size: 20),
+            ),
+          ],
         ),
+      ),
       ),
     );
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
-  //  双端共享辅助组件（首页数据源一键切换胶囊 & 继续阅读跳转逻辑）
+  //  双端共享辅助组件（继续阅读进度计算与跳转逻辑）
   // ═══════════════════════════════════════════════════════════════════════════
-
-  Widget _continueSubtitle({
-    required String name,
-    required String progress,
-    required TextTheme tt,
-    required ColorScheme cs,
-  }) {
-    final style = AppTypography.meta(tt)?.copyWith(color: cs.onSurfaceVariant);
-    final trimmedName = name.trim();
-    return Row(
-      children: [
-        if (trimmedName.isNotEmpty) ...[
-          Flexible(
-            child: Text(
-              trimmedName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            ),
-          ),
-          const SizedBox(width: AppSpacing.sm),
-        ],
-        Text(progress, maxLines: 1, style: style),
-      ],
-    );
-  }
 
   int _novelPercent(double progress) {
     if (progress >= 1) return 100;

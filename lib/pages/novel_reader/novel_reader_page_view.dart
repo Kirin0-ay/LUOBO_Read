@@ -29,6 +29,7 @@ class NovelReaderPageView extends StatefulWidget {
     required this.document,
     required this.settings,
     required this.palette,
+    this.transparentBackground = false,
     required this.target,
     required this.jumpRevision,
     required this.emptyChapterText,
@@ -53,6 +54,7 @@ class NovelReaderPageView extends StatefulWidget {
   final NovelReaderSettings settings;
   final String? fontFamily;
   final NovelReaderPalette palette;
+  final bool transparentBackground;
 
   /// 目标锚点；[jumpRevision] 变化时按同一锚点重新定位。
   final NovelReaderAnchor target;
@@ -168,7 +170,7 @@ class NovelReaderPageViewState extends State<NovelReaderPageView>
     final previous = _dialogue?.layoutKey;
     _dialogue = resolveNovelDialoguePresentation(
       widget.settings,
-      dark: MediaQuery.platformBrightnessOf(context) == Brightness.dark,
+      dark: Theme.of(context).brightness == Brightness.dark,
       foreground: widget.palette.foreground,
       background: widget.palette.background,
     );
@@ -787,14 +789,18 @@ class NovelReaderPageViewState extends State<NovelReaderPageView>
       forward: _turnForward,
       originY: _turnOriginY,
       paperColor: widget.palette.background,
-      turningPage: _buildPageSheet(context, turningIndex),
-      turningPageBack: _buildPageSheet(context, turningIndex),
-      underneath: _buildPageSheet(context, underneathIndex),
+      turningPage: _buildPageSheet(context, turningIndex, forceOpaque: true),
+      turningPageBack: _buildPageSheet(context, turningIndex, forceOpaque: true),
+      underneath: _buildPageSheet(context, underneathIndex, forceOpaque: true),
     );
   }
 
   /// 整张纸参与翻页，正文边距仍与分页测量一致，不能只卷动文字区域。
-  Widget _buildPageSheet(BuildContext context, int index) {
+  Widget _buildPageSheet(
+    BuildContext context,
+    int index, {
+    bool forceOpaque = false,
+  }) {
     final size = _size!;
     final padding = widget.contentPadding;
     final metrics = novelPageMetricsFor(
@@ -803,7 +809,9 @@ class NovelReaderPageViewState extends State<NovelReaderPageView>
       maxContentWidth: widget.settings.contentWidth,
     );
     return ColoredBox(
-      color: widget.palette.background,
+      color: (!forceOpaque && widget.transparentBackground)
+          ? Colors.transparent
+          : widget.palette.background,
       child: Padding(
         padding: EdgeInsets.fromLTRB(
           padding.left + metrics.horizontalPadding,

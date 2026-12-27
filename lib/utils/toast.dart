@@ -1,9 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 
-import '../theme/app_radius.dart';
-import '../theme/app_shadows.dart';
 import '../theme/app_spacing.dart';
+import '../widgets/liquid_glass_kit.dart';
 import 'adaptive_motion.dart';
 
 /// 顶部气泡式通知
@@ -147,35 +146,52 @@ class _ToastWidgetState extends State<_ToastWidget>
               child: Semantics(
                 liveRegion: true,
                 label: widget.message,
-                child: Material(
-                  color: Colors.transparent,
-                  child: Container(
-                    constraints: BoxConstraints(
-                      maxWidth: media.size.width - 48,
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      color: bg,
-                      borderRadius: AppRadius.mdR,
-                      boxShadow: AppShadows.md(cs),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(icon, color: fg, size: 20),
-                        const SizedBox(width: AppSpacing.sm),
-                        Flexible(
-                          child: Text(
-                            widget.message,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: fg, fontSize: textScale),
+                child: LiquidGlassContainer(
+                  borderRadius: BorderRadius.circular(22),
+                  sigma: 16,
+                  enableFeatheredScrim: true,
+                  tintOpacity: 0.28,
+                  edgeDarkening: 0.14,
+                  tint: cs.brightness == Brightness.dark
+                      ? (widget.isError
+                            ? cs.error.withValues(alpha: 0.26)
+                            : const Color(0x88161822))
+                      : bg.withValues(alpha: 0.84),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Container(
+                      constraints: BoxConstraints(
+                        maxWidth: media.size.width - 48,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            icon,
+                            color: widget.isError ? cs.error : cs.primary,
+                            size: 20,
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: AppSpacing.sm),
+                          Flexible(
+                            child: Text(
+                              widget.message,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: cs.brightness == Brightness.dark
+                                    ? Colors.white.withValues(alpha: 0.94)
+                                    : fg,
+                                fontSize: textScale,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),

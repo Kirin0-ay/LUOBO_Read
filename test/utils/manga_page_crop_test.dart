@@ -33,7 +33,7 @@ Uint8List _page(
 }
 
 void main() {
-  test('白底页面识别内容区，按 contain 视口保留部分白边且不超出屏幕', () {
+  test('白底页面识别内容区，按安全边距裁掉四周白边且不超出屏幕', () {
     const width = 200;
     const height = 300;
     final rgba = _page(
@@ -54,10 +54,9 @@ void main() {
     );
     expect(bounds, isNotNull);
     final [l, t, r, b] = bounds!;
-    // 内容左右边距 45px，但视口只允许保留约 26px，因此保留部分白边；
-    // 上下边距约 10px，高度吃满只保留最小安全边距。
-    expect(l, closeTo(45 - 26, 2));
-    expect(r, closeTo(155 + 26, 2));
+    // 四周白边裁到仅保留 ~1.5% 安全边距（左右约 2px，上下约 4px）。
+    expect(l, closeTo(45 - 2, 2));
+    expect(r, closeTo(155 + 2, 2));
     expect(t, closeTo(10 - 4, 2));
     expect(b, closeTo(290 + 4, 2));
     expect(l, greaterThan(0));
@@ -70,27 +69,36 @@ void main() {
     expect(croppedHeight * scale, lessThanOrEqualTo(640.5));
   });
 
-  test('内容本身适配屏幕时保留完整白边（不裁切）', () {
+  test('手机竖屏下大块上下黑边/白边在 contain 与 fitWidth 模式均能裁掉', () {
     const width = 200;
     const height = 300;
     final rgba = _page(
       width,
       height,
-      background: 250,
-      shapes: const [(left: 2, top: 100, right: 198, bottom: 200, luma: 20)],
+      background: 5,
+      shapes: const [(left: 35, top: 90, right: 165, bottom: 210, luma: 220)],
     );
-    final bounds = computeMangaCropBounds(
-      rgba: rgba,
-      width: width,
-      height: height,
-      sourceWidth: width,
-      sourceHeight: height,
-      viewportWidth: 360,
-      viewportHeight: 640,
-      mode: MangaCropViewportMode.contain,
-    );
-    // 内容宽度几乎占满，缩放后整页高度也在屏幕内，保留全部白边即返回 null。
-    expect(bounds, isNull);
+    for (final mode in [
+      MangaCropViewportMode.contain,
+      MangaCropViewportMode.fitWidth,
+    ]) {
+      final bounds = computeMangaCropBounds(
+        rgba: rgba,
+        width: width,
+        height: height,
+        sourceWidth: width,
+        sourceHeight: height,
+        viewportWidth: 390,
+        viewportHeight: 844,
+        mode: mode,
+      );
+      expect(bounds, isNotNull);
+      final [l, t, r, b] = bounds!;
+      expect(l, greaterThan(25));
+      expect(r, lessThan(175));
+      expect(t, greaterThan(80));
+      expect(b, lessThan(220));
+    }
   });
 
   test('黑底页面同样识别黑边并裁剪，页面内部黑色区域不被误判为外沿背景', () {
@@ -239,5 +247,65 @@ void main() {
       ),
       isNull,
     );
+  });
+
+  test(
+    'ignores isolated bottom-right watermark when cropping wide margins',
+    () {
+      // 模拟超分后的页面：主体右侧与底部存在较宽白边，右下角残留孤立水印块。
+      final rgba = _page(
+        200,
+        300,
+        background: 252,
+        shapes: const [
+          (left: 10, top: 10, right: 170, bottom: 268, luma: 30),
+          // 右下角孤立水印（位于 x>=87%, y>=94.5% 区域，与主体断开）
+          (left: 178, top: 288, right: 196, bottom: 296, luma: 140),
+        ],
+      );
+
+      final bounds = computeMangaCropBounds(
+        rgba: rgba,
+        width: 200,
+        height: 300,
+        sourceWidth: 1528,
+        sourceHeight: 2400,
+        viewportWidth: 390,
+        viewportHeight: 580,
+        mode: MangaCropViewportMode.fitWidth,
+      );
+
+      expect(bounds, isNotNull);
+      // 右边和底边白边被正常裁掉，不会被右下角孤立水印卡住。
+      expect(bounds![2], lessThan(1380));
+      expect(bounds[3], lessThan(2260));
+    },
+  );
+
+  test('keeps full-bleed art extending into bottom-right corner intact', () {
+    // 满版画面连续延伸到右下角，不应误判为水印而被裁切。
+    final rgba = _page(
+      200,
+      300,
+      background: 252,
+      shapes: const [(left: 10, top: 10, right: 198, bottom: 298, luma: 35)],
+    );
+
+    final bounds = computeMangaCropBounds(
+      rgba: rgba,
+      width: 200,
+      height: 300,
+      sourceWidth: 1528,
+      sourceHeight: 2400,
+      viewportWidth: 390,
+      viewportHeight: 844,
+      mode: MangaCropViewportMode.fitWidth,
+    );
+
+    // 左右下边几乎无留白，不应大幅裁切右侧或底部。
+    if (bounds != null) {
+      expect(bounds[2], greaterThan(1500));
+      expect(bounds[3], greaterThan(2360));
+    }
   });
 }

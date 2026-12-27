@@ -10,6 +10,7 @@ import '../models/api_ordering.dart';
 import '../models/comic.dart' as m show Theme;
 import '../models/comic.dart' hide Theme;
 import '../routing/app_router.dart';
+import '../sources/builtin/jm_manga_source.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_logger.dart';
@@ -29,6 +30,7 @@ class RankingPage extends StatefulWidget {
   final String? authorName;
   final String? themePathWord;
   final String? themeName;
+  final String? sourceId;
   final String? initialOrdering;
   final ApiClient? api;
 
@@ -38,6 +40,7 @@ class RankingPage extends StatefulWidget {
     this.authorName,
     this.themePathWord,
     this.themeName,
+    this.sourceId,
     this.initialOrdering,
     this.api,
   });
@@ -46,6 +49,7 @@ class RankingPage extends StatefulWidget {
     super.key,
     required this.authorPathWord,
     required this.authorName,
+    this.sourceId,
   }) : themePathWord = null,
        themeName = null,
        initialOrdering = null,
@@ -55,6 +59,7 @@ class RankingPage extends StatefulWidget {
     super.key,
     required this.themePathWord,
     required this.themeName,
+    this.sourceId,
   }) : authorPathWord = null,
        authorName = null,
        initialOrdering = null,
@@ -77,6 +82,7 @@ class _RankingPageState extends State<RankingPage> {
   String? _error;
   int _offset = 0;
   int _total = 0;
+  int _jmPage = 1;
   bool _loadingMore = false;
   String? _loadMoreError;
   late String _ordering;
@@ -134,6 +140,7 @@ class _RankingPageState extends State<RankingPage> {
 
   bool get _isAuthorMode => widget.authorPathWord?.isNotEmpty == true;
   bool get _isThemeMode => widget.themePathWord?.isNotEmpty == true;
+  bool get _isJmSource => widget.sourceId == JmMangaSource.sourceId;
   bool get _isFilteredMode => _isAuthorMode || _isThemeMode;
   bool get _showFilters => !_isFilteredMode;
   bool get _hasActiveFilters => _selectedTag != null || _selectedTop != null;
@@ -254,8 +261,26 @@ class _RankingPageState extends State<RankingPage> {
       widget.themePathWord ?? (_showFilters ? _selectedTag : null);
   String? get _activeTop => _showFilters ? _selectedTop : null;
 
-  /// 热辣接口会忽略 `top`，选择国家时改用支持国家筛选的拷贝接口。
+  /// 热辣接口会忽略 `top`，选择国家时改用支持国家筛选的拷贝接口；
+  /// JMComic 标签/作者则走 JMComic 搜索接口并映射热度(`mv`)/更新(`mr`)排序。
   Future<({List<Comic> list, int total})> _fetchPage({int offset = 0}) {
+    if (_isJmSource) {
+      final query =
+          (_isThemeMode
+                  ? (widget.themeName ?? widget.themePathWord)
+                  : (widget.authorName ?? widget.authorPathWord))
+              ?.trim() ??
+          '';
+      if (query.isEmpty) {
+        return Future<({List<Comic> list, int total})>.value((
+          list: const <Comic>[],
+          total: 0,
+        ));
+      }
+      final jmOrdering = _ordering == ApiOrdering.datetimeUpdated ? 'mr' : 'mv';
+      final page = offset <= 0 ? 1 : _jmPage + 1;
+      return _api.jmManga.search(query, page: page, ordering: jmOrdering);
+    }
     final theme = _activeTheme;
     final top = _activeTop;
     if (top != null) {
@@ -283,6 +308,7 @@ class _RankingPageState extends State<RankingPage> {
       _comics = [];
       _offset = 0;
       _total = 0;
+      _jmPage = 1;
       _loadingMore = false;
     });
     try {
@@ -323,8 +349,20 @@ class _RankingPageState extends State<RankingPage> {
       final data = await _fetchPage(offset: _offset);
       if (!mounted || epoch != _loadEpoch) return;
       setState(() {
-        _comics.addAll(data.list);
-        _offset = _comics.length;
+        if (_isJmSource) {
+          final existing = _comics.map((c) => c.pathWord).toSet();
+          final appended = [
+            for (final comic in data.list)
+              if (existing.add(comic.pathWord)) comic,
+          ];
+          _comics.addAll(appended);
+          _jmPage++;
+          _total = appended.isEmpty ? _comics.length : data.total;
+          _offset = _comics.length;
+        } else {
+          _comics.addAll(data.list);
+          _offset = _comics.length;
+        }
       });
     } catch (e, stack) {
       unawaited(

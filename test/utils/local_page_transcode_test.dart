@@ -4,7 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:luobo_read/utils/comic_archive_source.dart';
+import 'package:luobo_read/utils/local_library_server.dart';
 import 'package:luobo_read/utils/local_page_transcode.dart';
+import 'package:luobo_read/utils/remote_library_endpoints.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 class _TempPaths extends PathProviderPlatform {
@@ -72,6 +74,8 @@ void main() {
 
     final second = await LocalPageTranscoder.optimize(source, original);
     expect(second, first);
+    expect(await LocalPageTranscoder.hasCached(source), isTrue);
+    expect(await LocalPageTranscoder.readCached(source), first);
   });
 
   test('磁盘缓存只保留最近的 100 张', () async {
@@ -104,5 +108,99 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  test('指定 maxWidth 时会按目标宽度等比缩放并单独隔离缓存', () async {
+    final sourceFile = File('${tempDir.path}/wide.png');
+    final original = _dummyPng(3); // 512x512
+    await sourceFile.writeAsBytes(original);
+    final source = ComicFileSource.encode(sourceFile.path);
+
+    final scaled = await LocalPageTranscoder.optimize(
+      source,
+      original,
+      maxWidth: 480,
+      quality: LocalPageTranscoder.remoteQuality,
+    );
+    final decoded = img.decodeImage(scaled);
+    expect(decoded, isNotNull);
+    expect(decoded!.width, 480);
+    expect(decoded.height, 480);
+    expect(
+      await LocalPageTranscoder.hasCached(
+        source,
+        maxWidth: 480,
+        quality: LocalPageTranscoder.remoteQuality,
+      ),
+      isTrue,
+    );
+    expect(await LocalPageTranscoder.hasCached(source), isFalse);
+  });
+
+  test('局域网与 Tailscale/公网地址识别与自适应传输参数正确', () {
+    expect(
+      LocalLibraryServer.isLanRemoteAddress(InternetAddress('127.0.0.1')),
+      isTrue,
+    );
+    expect(
+      LocalLibraryServer.isLanRemoteAddress(InternetAddress('192.168.1.25')),
+      isTrue,
+    );
+    expect(
+      LocalLibraryServer.isLanRemoteAddress(InternetAddress('10.0.0.8')),
+      isTrue,
+    );
+    expect(
+      LocalLibraryServer.isLanRemoteAddress(InternetAddress('172.16.4.2')),
+      isTrue,
+    );
+    expect(
+      LocalLibraryServer.isLanRemoteAddress(InternetAddress('100.88.12.34')),
+      isFalse,
+    );
+    expect(
+      LocalLibraryServer.isLanRemoteAddress(InternetAddress('8.8.8.8')),
+      isFalse,
+    );
+
+    final oldMaxW = RemoteLibraryEndpoints.targetMaxWidth;
+    addTearDown(() => RemoteLibraryEndpoints.targetMaxWidth = oldMaxW);
+    RemoteLibraryEndpoints.targetMaxWidth = 1620;
+
+    final lanUri = Uri(
+      scheme: 'http',
+      host: '192.168.1.5',
+      port: 8766,
+      path: '/t/tok/page/demo/ch1/0',
+    );
+    final lanPage = RemoteLibraryEndpoints.decorateDeliveryUrl(
+      lanUri.toString(),
+    );
+    expect(Uri.parse(lanPage).queryParameters['raw'], '1');
+    expect(Uri.parse(lanPage).queryParameters.containsKey('maxW'), isFalse);
+
+    final tsUri = Uri(
+      scheme: 'http',
+      host: '100.88.12.34',
+      port: 8766,
+      path: '/t/tok/page/demo/ch1/0',
+    );
+    final tsPage = RemoteLibraryEndpoints.decorateDeliveryUrl(tsUri.toString());
+    expect(Uri.parse(tsPage).queryParameters['maxW'], '1620');
+    expect(Uri.parse(tsPage).queryParameters.containsKey('raw'), isFalse);
+
+    final tsUpscaledUri = Uri(
+      scheme: 'http',
+      host: '100.88.12.34',
+      port: 8766,
+      path: '/t/tok/upscaled/demo/ch1/0',
+      queryParameters: const {'priority': '1'},
+    );
+    final tsUpscaled = RemoteLibraryEndpoints.decorateDeliveryUrl(
+      tsUpscaledUri.toString(),
+    );
+    final tsUpscaledQuery = Uri.parse(tsUpscaled).queryParameters;
+    expect(tsUpscaledQuery['priority'], '1');
+    expect(tsUpscaledQuery['maxW'], '1620');
   });
 }

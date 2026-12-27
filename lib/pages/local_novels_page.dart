@@ -55,7 +55,7 @@ class _LocalNovelsPageState extends ConsumerState<LocalNovelsPage> {
       trailingAction: widget.trailingAction,
       title: l10n.novelLocalTitle,
       emptyTitle: l10n.novelNoLocalTitle,
-      emptySubtitle: l10n.novelNoLocalSubtitle,
+      emptySubtitle: '',
       downloadFolderName: 'novel_downloads',
       downloadFolderPath: () => _downloads.rootPath,
       deleteDialogTitle: l10n.novelDeleteLocalTitle,

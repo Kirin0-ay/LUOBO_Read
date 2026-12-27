@@ -1,11 +1,8 @@
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:luobo_read/l10n/app_localizations.dart';
-import 'package:luobo_read/models/copy_account_store.dart';
 import 'package:luobo_read/models/novel.dart';
 import 'package:luobo_read/models/novel_reader_rich.dart';
 import 'package:luobo_read/models/novel_reading_progress.dart';
@@ -17,8 +14,7 @@ import 'package:luobo_read/repositories/epub_library.dart';
 import 'package:luobo_read/utils/app_update.dart';
 import 'package:luobo_read/utils/novel_reading_store.dart';
 import 'package:luobo_read/utils/reading_history.dart';
-import 'package:luobo_read/utils/remote_notice_service.dart';
-import 'package:luobo_read/widgets/account_avatar.dart';
+import 'package:luobo_read/widgets/setting_tile_group.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -42,34 +38,7 @@ void main() {
     NovelVolumeDetail? epubIndex,
     Map<String, EpubBookGroup> epubGroups = const {},
   }) async {
-    RemoteNoticeService.unreadActiveCount.value = 0;
-    SharedPreferences.setMockInitialValues({
-      'user_token': 'current-token',
-      'user_user_id': '1',
-      'user_username': 'alice',
-      'user_nickname': 'Alice',
-      'user_avatar': '',
-      'saved_username': 'alice',
-      'saved_password': 'alice-pass',
-      'saved_credentials': jsonEncode([
-        {
-          'username': 'alice',
-          'password': 'alice-pass',
-          'token': 'current-token',
-          'user_id': '1',
-          'nickname': 'Alice',
-          'avatar': '',
-        },
-        {
-          'username': 'bob',
-          'password': 'bob-pass',
-          'token': 'bob-token',
-          'user_id': '2',
-          'nickname': 'Bob',
-          'avatar': '',
-        },
-      ]),
-    });
+    SharedPreferences.setMockInitialValues({});
     await UserManager().init();
 
     await tester.pumpWidget(
@@ -84,212 +53,56 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('account entry shows nickname and avatar', (tester) async {
-    await pumpProfilePage(tester);
-    final tile = tester.widget<ListTile>(
-      find.byKey(const ValueKey('profile-account-entry')),
-    );
-    expect(find.byType(AccountAvatar), findsOneWidget);
-    expect(tester.widget<AccountAvatar>(find.byType(AccountAvatar)).radius, 12);
-    expect(find.byIcon(Icons.manage_accounts_rounded), findsNothing);
-    expect(find.byType(CircleAvatar), findsOneWidget);
-    expect(tile.subtitle, isNull);
-    expect(tile.trailing, isNull);
-    expect(tile.onTap, isNotNull);
-    expect(find.text('账号中心'), findsNothing);
-    expect(find.text('Alice'), findsOneWidget);
-    expect(find.text('alice'), findsNothing);
-    expect(
-      tester.getTopLeft(find.text('Alice')).dy,
-      lessThan(tester.getTopLeft(find.text('通用')).dy),
-    );
-  });
-
-  testWidgets('manual novel selection does not replace the profile identity', (
+  testWidgets('mobile layout shows quick dock and unified settings card', (
     tester,
   ) async {
+    _useNarrowScreen(tester);
     await pumpProfilePage(tester);
-    await UserManager().copyAccount.saveSession(
-      const CopyAccountSession(
-        token: 'independent-copy-token',
-        userId: 'copy-id',
-        username: 'copy-user',
-        avatar: 'user/cover/copy.png',
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byType(AccountAvatar), findsOneWidget);
-    expect(find.text('Alice'), findsOneWidget);
-    expect(find.text('alice'), findsNothing);
-    expect(find.text('copy-user'), findsNothing);
-    await UserManager().logout();
-    await tester.pumpAndSettle();
-    expect(find.text('未登录'), findsOneWidget);
-    expect(find.text('copy-user'), findsNothing);
-  });
 
-  testWidgets('a token-only comic account is shown as logged in', (
-    tester,
-  ) async {
-    await pumpProfilePage(tester);
-    // 漫画未登录时，令牌登录才会接管主账号并成为「我的」页显示的身份。
-    await UserManager().logout();
-    await UserManager().authenticateAndLogin(
-      source: 'copy',
-      authenticate: () async => {'token': 'token-only-profile'},
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('已登录（未获取资料）'), findsOneWidget);
-    expect(find.text('未登录'), findsNothing);
-    expect(find.text('token-only-profile'), findsNothing);
-  });
-
-  testWidgets('a new comic login does not replace the profile identity', (
-    tester,
-  ) async {
-    await pumpProfilePage(tester);
-    await UserManager().authenticateAndLogin(
-      source: 'copy',
-      authenticate: () async => {'token': 'token-only-profile'},
-    );
-    await tester.pumpAndSettle();
-    // 已有漫画账号 alice 时，登录只入库，不接管「我的」页身份。
-    expect(find.text('Alice'), findsOneWidget);
-    expect(find.text('已登录（未获取资料）'), findsNothing);
-  });
-
-  testWidgets('profile home source entry toggles hot and copy', (tester) async {
-    await pumpProfilePage(tester);
-    final entry = find.byKey(const ValueKey('profile-home-source-entry'));
-    expect(entry, findsOneWidget);
+    expect(find.text('我的'), findsOneWidget);
+    expect(find.text('下载中心'), findsOneWidget);
+    expect(find.text('浏览记录'), findsOneWidget);
+    expect(find.text('书签'), findsOneWidget);
     expect(
-      find.descendant(of: entry, matching: find.text('热辣')),
-      findsOneWidget,
-    );
-    expect(UserManager().mangaHomeSource, 'hot');
-
-    await tester.tap(entry);
-    await tester.pumpAndSettle();
-    expect(UserManager().mangaHomeSource, 'copy');
-    expect(
-      find.descendant(of: entry, matching: find.text('拷贝')),
+      find.byKey(const ValueKey('profile-pc-library-entry')),
       findsOneWidget,
     );
 
-    await tester.tap(entry);
-    await tester.pumpAndSettle();
-    expect(UserManager().mangaHomeSource, 'hot');
-  });
-
-  testWidgets('profile page shows general settings entry', (tester) async {
-    await pumpProfilePage(tester);
+    final settingsGroup = tester.widget<SettingTileGroup>(
+      find.byType(SettingTileGroup),
+    );
+    expect(settingsGroup.unified, isTrue);
 
     expect(find.text('通用'), findsOneWidget);
+    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('网络'), findsOneWidget);
+    expect(find.text('备份与同步'), findsOneWidget);
+    expect(find.text('关于'), findsOneWidget);
   });
 
-  testWidgets('wide screen puts the data card in the right column', (
+  testWidgets('desktop workbench splits navigation and detail pane cleanly', (
     tester,
   ) async {
-    // 900 逻辑宽触发宽屏双列:左列账号/通用 + 关于,右列数据卡(下载中心…)。
-    tester.view.devicePixelRatio = 3.0;
-    tester.view.physicalSize = const Size(900 * 3, 1000 * 3);
-    addTearDown(tester.view.reset);
-
-    await pumpProfilePage(tester);
-
-    final download = tester.getTopLeft(find.text('下载中心'));
-    final general = tester.getTopLeft(find.text('通用'));
-    final about = tester.getTopLeft(find.text('关于'));
-
-    expect(download.dx, greaterThan(general.dx));
-    expect(about.dx, general.dx);
-    expect(about.dy, greaterThan(general.dy));
-  });
-
-  testWidgets('notice center follows AI configuration and keeps its red dot', (
-    tester,
-  ) async {
-    // 单列分组：通用/网络 → 下载/记录 → 统计/AI/通知/关于。
-    // 显式使用600逻辑宽，避免默认800宽触发双列布局。
-    tester.view.devicePixelRatio = 3.0;
-    tester.view.physicalSize = const Size(600 * 3, 1000 * 3);
+    tester.view.devicePixelRatio = 2.0;
+    tester.view.physicalSize = const Size(1100 * 2, 900 * 2);
     addTearDown(tester.view.reset);
 
     await pumpProfilePage(tester);
 
     expect(
-      MediaQuery.sizeOf(tester.element(find.byType(ProfilePage))).width,
-      600,
-    );
-    final networkTop = tester.getTopLeft(find.byIcon(Icons.dns_rounded)).dy;
-    final backupTop = tester.getTopLeft(find.text('备份与同步')).dy;
-    final noticeTop = tester.getTopLeft(find.text('通知中心')).dy;
-    final downloadTop = tester.getTopLeft(find.text('下载中心')).dy;
-    final statsTop = tester.getTopLeft(find.text('阅读统计')).dy;
-
-    expect(downloadTop, greaterThan(networkTop));
-    expect(downloadTop, lessThan(statsTop));
-    expect(statsTop, lessThan(backupTop));
-    expect(noticeTop, greaterThan(backupTop));
-    expect(noticeTop, lessThan(tester.getTopLeft(find.text('关于')).dy));
-  });
-
-  testWidgets('notice red dot uses notice icon color', (tester) async {
-    await pumpProfilePage(tester);
-
-    RemoteNoticeService.unreadActiveCount.value = 1;
-    await tester.pump();
-
-    expect(
-      find.byWidgetPredicate((widget) {
-        final decoration = widget is Container ? widget.decoration : null;
-        return widget is Container &&
-            decoration is BoxDecoration &&
-            decoration.color == const Color(0xFFEB6F92);
-      }),
+      find.byKey(const ValueKey('profile-pc-library-entry')),
       findsOneWidget,
     );
+    expect(find.text('下载中心'), findsOneWidget);
+    expect(find.text('书签'), findsOneWidget);
+    expect(find.text('通用'), findsWidgets);
+    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('关于'), findsOneWidget);
+
+    await tester.tap(find.text('外观'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
-
-  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
-    testWidgets(
-      'update and notice badges remain available on $platform',
-      (tester) async {
-        SharedPreferences.setMockInitialValues({});
-        await UserManager().init();
-        final oldUpdateBadge = AppUpdateService.hasUnseenUpdate.value;
-        final oldNoticeCount = RemoteNoticeService.unreadActiveCount.value;
-        addTearDown(() {
-          AppUpdateService.hasUnseenUpdate.value = oldUpdateBadge;
-          RemoteNoticeService.unreadActiveCount.value = oldNoticeCount;
-        });
-        AppUpdateService.hasUnseenUpdate.value = true;
-        RemoteNoticeService.unreadActiveCount.value = 1;
-        await tester.pumpWidget(
-          wrapWithApp(const ProfilePage(), wrapInScaffold: false),
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          find.descendant(
-            of: find.widgetWithText(ListTile, '关于'),
-            matching: find.byType(Positioned),
-          ),
-          findsOneWidget,
-        );
-        expect(
-          find.descendant(
-            of: find.widgetWithText(ListTile, '通知中心'),
-            matching: find.byType(Positioned),
-          ),
-          findsOneWidget,
-        );
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(wrapWithApp(const SizedBox.shrink()));
-      },
-      variant: TargetPlatformVariant({platform}),
-    );
-  }
 
   testWidgets('about page shows error log entry', (tester) async {
     SharedPreferences.setMockInitialValues({'app_logging_enabled': true});
@@ -317,7 +130,7 @@ void main() {
     expect(find.byIcon(Icons.bug_report_outlined), findsOneWidget);
   });
 
-  testWidgets('继续阅读漫画：名称可截断，页/总页进度留在副标题里', (tester) async {
+  testWidgets('继续阅读漫画：章节名可截断，页/总页进度完整保留', (tester) async {
     _useNarrowScreen(tester);
     await pumpProfilePage(tester);
     await ReadingHistory.save(
@@ -331,20 +144,27 @@ void main() {
     await ReadingHistory.flush();
     await tester.pumpAndSettle();
 
-    final tile = find.widgetWithText(ListTile, '继续阅读漫画');
-    expect(tile, findsOneWidget);
-    final progress = find.descendant(of: tile, matching: find.text('12/30'));
+    final banner = find.ancestor(
+      of: find.text('夏日回忆'),
+      matching: find.byType(InkWell),
+    );
+    expect(banner, findsOneWidget);
+    expect(
+      find.descendant(of: banner, matching: find.text('漫画')),
+      findsOneWidget,
+    );
+    final progress = find.descendant(of: banner, matching: find.text('12/30'));
     expect(progress, findsOneWidget);
     expect(
-      find.descendant(of: tile, matching: find.text('第 12 页')),
+      find.descendant(of: banner, matching: find.text('第 12 页')),
       findsNothing,
     );
 
-    _expectNameTruncatedButProgressIntact(
+    _expectTextTruncatedButProgressIntact(
       tester,
-      tile: tile,
+      container: banner,
       progress: progress,
-      namePrefix: '夏日回忆 ·',
+      textPrefix: '第12话',
     );
   });
 
@@ -361,61 +181,71 @@ void main() {
     await ReadingHistory.flush();
     await tester.pumpAndSettle();
 
-    final tile = find.widgetWithText(ListTile, '继续阅读漫画');
+    final banner = find.ancestor(
+      of: find.text('旧记录'),
+      matching: find.byType(InkWell),
+    );
+    expect(banner, findsOneWidget);
     expect(
-      find.descendant(of: tile, matching: find.text('第 3 页')),
+      find.descendant(of: banner, matching: find.text('第 3 页')),
       findsOneWidget,
     );
   });
 
-  testWidgets('继续阅读轻小说：名称可截断，卷内整数百分比不被挤掉', (tester) async {
+  testWidgets('继续阅读轻小说：标题可截断，卷内整数百分比不被挤掉', (tester) async {
     _useNarrowScreen(tester);
     await pumpProfilePage(tester);
+    const longBookName = '特别特别长的书名用来把标题整行都占满';
+    const longChapter = '第一章 标题同样长到会把整行塞满';
     await NovelReadingStore().saveProgress(
       NovelReadingProgress(
         pathWord: 'novel-long',
-        name: '特别特别长的书名用来把副标题整行都占满',
+        name: longBookName,
         cover: '',
         volumeId: 'vol-1',
         volumeName: '第一卷',
-        chapterName: '第一章 标题同样长到会把整行塞满',
+        chapterName: longChapter,
         updatedAt: DateTime.now(),
         progress: 0.4237,
       ),
     );
     await tester.pumpAndSettle();
 
-    final tile = find.widgetWithText(ListTile, '继续阅读轻小说');
-    expect(tile, findsOneWidget);
-    final progress = find.descendant(of: tile, matching: find.text('42%'));
+    final banner = find.ancestor(
+      of: find.text(longBookName),
+      matching: find.byType(InkWell),
+    );
+    expect(banner, findsOneWidget);
+    expect(
+      find.descendant(of: banner, matching: find.text('轻小说')),
+      findsOneWidget,
+    );
+    final progress = find.descendant(of: banner, matching: find.text('42%'));
     expect(progress, findsOneWidget);
-    const subtitle = '特别特别长的书名用来把副标题整行都占满 · 第一卷 · 第一章 标题同样长到会把整行塞满';
-    expect(tester.widget<ListTile>(tile).subtitle, isA<Row>());
-    final name = find.descendant(of: tile, matching: find.text(subtitle));
-    expect(tester.widget<Text>(name).maxLines, 1);
-    _expectNameTruncatedButProgressIntact(
+
+    _expectTextTruncatedButProgressIntact(
       tester,
-      tile: tile,
+      container: banner,
       progress: progress,
-      namePrefix: subtitle,
+      textPrefix: '第一卷 · $longChapter',
     );
 
     // 未读到卷末不得四舍五入成 100%。
     await NovelReadingStore().saveProgress(
       NovelReadingProgress(
         pathWord: 'novel-long',
-        name: '特别特别长的书名用来把副标题整行都占满',
+        name: longBookName,
         cover: '',
         volumeId: 'vol-1',
         volumeName: '第一卷',
-        chapterName: '第一章 标题同样长到会把整行塞满',
+        chapterName: longChapter,
         updatedAt: DateTime.now().add(const Duration(minutes: 1)),
         progress: 0.9999,
       ),
     );
     await tester.pumpAndSettle();
     expect(
-      find.descendant(of: tile, matching: find.text('99%')),
+      find.descendant(of: banner, matching: find.text('99%')),
       findsOneWidget,
     );
   });
@@ -478,13 +308,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      final tile = find.widgetWithText(ListTile, '继续阅读轻小说');
-      expect(tester.widget<ListTile>(tile).subtitle, isA<Row>());
-      final labels = find.descendant(of: tile, matching: find.byType(Text));
       final book = grouped ? '示例作品' : volumeTitle;
+      final banner = find.ancestor(
+        of: find.text(book),
+        matching: find.byType(InkWell),
+      );
+      expect(banner, findsOneWidget);
+      final labels = find.descendant(of: banner, matching: find.byType(Text));
       expect(tester.widgetList<Text>(labels).map((text) => text.data), [
-        '继续阅读轻小说',
-        location.isEmpty ? book : '$book · $location',
+        book,
+        '轻小说',
+        location.isEmpty ? '继续阅读轻小说' : location,
         '42%',
       ]);
     });
@@ -498,22 +332,22 @@ void _useNarrowScreen(WidgetTester tester) {
   addTearDown(tester.view.reset);
 }
 
-/// 名称被省略号截断、进度保持完整的两条断言。
-void _expectNameTruncatedButProgressIntact(
+/// 长文案被省略号截断、进度保持完整的两条断言。
+void _expectTextTruncatedButProgressIntact(
   WidgetTester tester, {
-  required Finder tile,
+  required Finder container,
   required Finder progress,
-  required String namePrefix,
+  required String textPrefix,
 }) {
-  final name = find.descendant(
-    of: tile,
-    matching: find.textContaining(namePrefix),
+  final text = find.descendant(
+    of: container,
+    matching: find.textContaining(textPrefix),
   );
-  expect(name, findsOneWidget);
+  expect(text, findsOneWidget);
   expect(
-    tester.renderObject<RenderParagraph>(name).size.width,
-    lessThan(_intrinsicTextWidth(tester, name)),
-    reason: '名称应被压缩，好给进度让位',
+    tester.renderObject<RenderParagraph>(text).size.width,
+    lessThan(_intrinsicTextWidth(tester, text)),
+    reason: '长文案应被压缩，好给进度让位',
   );
   expect(
     tester.renderObject<RenderParagraph>(progress).size.width,

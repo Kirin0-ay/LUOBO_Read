@@ -11,6 +11,7 @@ import 'collapsible_content.dart';
 import 'collapsible_switch_tile.dart';
 import 'settings_section.dart';
 
+import 'liquid_ui_controls.dart';
 /// 阅读器状态组件设置区：开关、六位摆放、不透明度、前景/背景色与段位
 /// 顺序。通过 [prefs] 读写配置（漫画侧全局 [ReaderSettings]、轻小说侧
 /// 独立 store），修改即持久化并通过 store 通知所有监听者；宿主只需在
@@ -107,7 +108,7 @@ class _ReaderStatusSettingsSectionState
           ),
         ),
         Expanded(
-          child: SwitchListTile(
+          child: LiquidGlassSwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: Text(title),
             value: value,
@@ -195,19 +196,21 @@ class _ReaderStatusSettingsSectionState
               scrollDirection: Axis.horizontal,
               child: SizedBox(
                 width: constraints.maxWidth.clamp(288, double.infinity),
-                child: SegmentedButton<int>(
-                  showSelectedIcon: false,
-                  segments: [
+                child: LiquidGlassSegmented<int>(
+                  expand: true,
+                  height: 38,
+                  padding: 3.0,
+                  value: _reader.statusOverlayPosition,
+                  items: [
                     for (var i = 0; i < positionIcons.length; i++)
-                      ButtonSegment(
+                      LiquidGlassSegmentedItem<int>(
                         value: i,
-                        icon: Icon(positionIcons[i]),
-                        tooltip: positionLabels[i],
+                        icon: positionIcons[i],
+                        label: '',
                       ),
                   ],
-                  selected: {_reader.statusOverlayPosition},
-                  onSelectionChanged: (v) {
-                    _reader.setStatusOverlayPosition(v.first);
+                  onChanged: (v) {
+                    _reader.setStatusOverlayPosition(v);
                     _changed();
                   },
                 ),

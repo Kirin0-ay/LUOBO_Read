@@ -7,6 +7,7 @@ class _ReaderSettingsPanel extends StatefulWidget {
   final int? Function(ReaderDesktopImageSize) desktopImageSize;
   final void Function(ReaderDesktopImageSize, int?) onDesktopSizePreview;
   final Future<void> Function(ReaderDesktopImageSize) onDesktopSizeSave;
+  final bool isDesktopPanel;
 
   const _ReaderSettingsPanel({
     required this.onChanged,
@@ -15,6 +16,7 @@ class _ReaderSettingsPanel extends StatefulWidget {
     required this.desktopImageSize,
     required this.onDesktopSizePreview,
     required this.onDesktopSizeSave,
+    this.isDesktopPanel = false,
   });
 
   @override
@@ -325,7 +327,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
             setState(() {});
           },
         ),
-        SwitchListTile(
+        LiquidGlassSwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.readerAutoResume),
           subtitle: Text(l10n.readerAutoResumeDesc),
@@ -359,18 +361,12 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
     final cs = theme.colorScheme;
     final avg = _stats.averageMs;
     Widget highlight({required bool active, required Widget child}) {
-      final activeGradient = active
-          ? const LinearGradient(colors: [Color(0xFF38BDF8), Color(0xFFFF6B8B)])
-          : null;
       return AnimatedContainer(
         duration: adaptiveDuration(context, const Duration(milliseconds: 180)),
         padding: const EdgeInsets.all(1.5),
         decoration: BoxDecoration(
           borderRadius: AppRadius.lgR,
-          gradient: activeGradient,
-          color: activeGradient == null
-              ? cs.outlineVariant.withValues(alpha: 0.4)
-              : null,
+          color: active ? cs.onSurface : cs.outlineVariant,
         ),
         child: Material(
           color: cs.surfaceBright,
@@ -438,7 +434,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
           const SizedBox(height: AppSpacing.md),
           highlight(
             active: _user.readerUpscaleEnabled,
-            child: SwitchListTile(
+            child: LiquidGlassSwitchListTile(
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppSpacing.sm,
               ),
@@ -491,7 +487,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                     onSubmitted: (_) => _saveUpscaleEndpoints(),
                   ),
                   const SizedBox(height: AppSpacing.xs),
-                  SwitchListTile(
+                  LiquidGlassSwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     dense: true,
                     title: Text(l10n.readerUpscaleServerAutoSwitch),
@@ -566,7 +562,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
               ),
             ),
           const SizedBox(height: AppSpacing.md),
-          SwitchListTile(
+          LiquidGlassSwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: AppSvgIcon(
               AppIcons.autoCrop,
@@ -578,6 +574,30 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
             value: _user.readerAutoCropMargins,
             onChanged: (v) {
               _user.setReaderAutoCropMargins(v);
+              AutoCropImageProvider.clearCropCache();
+              PaintingBinding.instance.imageCache.clear();
+              PaintingBinding.instance.imageCache.clearLiveImages();
+              setState(() {});
+              widget.onChanged();
+            },
+          ),
+          LiquidGlassSwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            secondary: Icon(
+              Icons.auto_fix_high_rounded,
+              size: 20,
+              color: cs.onSurfaceVariant,
+            ),
+            title: Text(l10n.readerRemoveWatermark),
+            subtitle: Text(l10n.readerRemoveWatermarkDesc),
+            value: _user.readerRemoveWatermark,
+            onChanged: (v) {
+              _user.setReaderRemoveWatermark(v);
+              RemoteLibraryEndpoints.removeWatermarkEnabled = v;
+              WatermarkRemovalImageProvider.clearCache();
+              AutoCropImageProvider.clearCropCache();
+              PaintingBinding.instance.imageCache.clear();
+              PaintingBinding.instance.imageCache.clearLiveImages();
               setState(() {});
               widget.onChanged();
             },
@@ -592,12 +612,6 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
     final l10n = AppLocalizations.of(context)!;
     final tt = Theme.of(context).textTheme;
     final cs = Theme.of(context).colorScheme;
-    Widget segmentIcon(String assetPath) => Builder(
-      builder: (context) {
-        final color = IconTheme.of(context).color ?? cs.onSurfaceVariant;
-        return AppSvgIcon(assetPath, size: 18, color: color);
-      },
-    );
     final isPageMode = _user.readerMode == 1;
     final disableTopToBottom = isPageMode && _user.readerDoublePage;
     final selectedDirection =
@@ -606,50 +620,44 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
         : _user.readerScrollDirection;
     final isHorizontalScroll = !isPageMode && _user.readerScrollDirection != 2;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isAmoled = isDark && cs.surface == Colors.black;
 
-    return AnimatedOpacity(
-      duration: adaptiveDuration(context, const Duration(milliseconds: 200)),
-      opacity: _isDraggingBrightness ? 0 : 1.0,
-      child: AppSheet(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-          AppSpacing.lg,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.readerSettingsTitle,
-                style: tt.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              SettingsSection(
+    final bodyContent = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!widget.isDesktopPanel) ...[
+          Text(
+            l10n.readerSettingsTitle,
+            style: tt.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: AppSpacing.xl),
+        ],
+        SettingsSection(
                 key: const ValueKey('reader-mode-card'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    SegmentedButton<int>(
-                      showSelectedIcon: false,
-                      segments: [
-                        ButtonSegment(
+                    LiquidGlassSegmented<int>(
+                      expand: true,
+                      height: 40,
+                      padding: 3.0,
+                      value: _user.readerMode,
+                      items: [
+                        LiquidGlassSegmentedItem<int>(
                           value: 0,
-                          icon: segmentIcon(AppIcons.readVertical),
-                          label: Text(l10n.readerScrollMode),
+                          icon: Icons.swap_vert_rounded,
+                          label: l10n.readerScrollMode,
                         ),
-                        ButtonSegment(
+                        LiquidGlassSegmentedItem<int>(
                           value: 1,
-                          icon: segmentIcon(AppIcons.readHorizontal),
-                          label: Text(l10n.readerPageMode),
+                          icon: Icons.menu_book_rounded,
+                          label: l10n.readerPageMode,
                         ),
                       ],
-                      selected: {_user.readerMode},
-                      onSelectionChanged: (v) {
-                        _user.setReaderMode(v.first);
-                        if (v.first == 1 &&
+                      onChanged: (v) {
+                        _user.setReaderMode(v);
+                        if (v == 1 &&
                             _user.readerDoublePage &&
                             _user.readerScrollDirection == 2) {
                           _user.setReaderScrollDirection(0);
@@ -659,36 +667,38 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                       },
                     ),
                     const SizedBox(height: AppSpacing.lg),
-                    SegmentedButton<int>(
-                      showSelectedIcon: false,
-                      segments: [
-                        ButtonSegment(
+                    LiquidGlassSegmented<int>(
+                      expand: true,
+                      height: 40,
+                      padding: 3.0,
+                      value: selectedDirection,
+                      items: [
+                        LiquidGlassSegmentedItem<int>(
                           value: 0,
-                          icon: segmentIcon(AppIcons.readHorizontal),
-                          label: Text(l10n.readerLeftToRight),
+                          icon: Icons.east_rounded,
+                          label: l10n.readerLeftToRight,
                         ),
-                        ButtonSegment(
+                        LiquidGlassSegmentedItem<int>(
                           value: 1,
-                          icon: segmentIcon(AppIcons.readHorizontal),
-                          label: Text(l10n.readerRightToLeft),
+                          icon: Icons.west_rounded,
+                          label: l10n.readerRightToLeft,
                         ),
-                        ButtonSegment(
+                        LiquidGlassSegmentedItem<int>(
                           value: 2,
                           enabled: !disableTopToBottom,
-                          icon: segmentIcon(AppIcons.readVertical),
-                          label: Text(l10n.readerTopToBottom),
+                          icon: Icons.south_rounded,
+                          label: l10n.readerTopToBottom,
                         ),
                       ],
-                      selected: {selectedDirection},
-                      onSelectionChanged: (v) {
-                        _user.setReaderScrollDirection(v.first);
+                      onChanged: (v) {
+                        _user.setReaderScrollDirection(v);
                         setState(() {});
                         widget.onChanged();
                       },
                     ),
                     if (isPageMode) ...[
                       const SizedBox(height: AppSpacing.xs),
-                      SwitchListTile(
+                      LiquidGlassSwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         secondary: AppSvgIcon(
                           AppIcons.readDouble,
@@ -706,18 +716,62 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                           widget.onChanged();
                         },
                       ),
-                      if (_user.readerDoublePage)
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(l10n.readerDoublePageCoverAlone),
-                          value: _user.readerDoublePageCoverAlone,
+                      if (_user.readerDoublePage) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    l10n.readerDoublePageCoverAlone,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodyLarge,
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '自动模式按每话装订中缝留白与跨页特征智能对齐',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: cs.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        LiquidGlassSegmented<DoublePageCoverMode>(
+                          expand: true,
+                          height: 40,
+                          padding: 3.0,
+                          value: _user.readerDoublePageCoverMode,
+                          items: const [
+                            LiquidGlassSegmentedItem<DoublePageCoverMode>(
+                              value: DoublePageCoverMode.auto,
+                              label: '自动',
+                            ),
+                            LiquidGlassSegmentedItem<DoublePageCoverMode>(
+                              value: DoublePageCoverMode.always,
+                              label: '开',
+                            ),
+                            LiquidGlassSegmentedItem<DoublePageCoverMode>(
+                              value: DoublePageCoverMode.never,
+                              label: '关',
+                            ),
+                          ],
                           onChanged: (v) {
-                            _user.setReaderDoublePageCoverAlone(v);
+                            _user.setReaderDoublePageCoverMode(v);
                             setState(() {});
                             widget.onChanged();
                           },
                         ),
-                      SwitchListTile(
+                        const SizedBox(height: AppSpacing.xs),
+                      ],
+                      LiquidGlassSwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l10n.readerSplitWideSpreads),
                         subtitle: Text(l10n.readerSplitWideSpreadsDesc),
@@ -794,7 +848,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                           divisions: 10,
                           onChanged: _setHorizontalImageScale,
                         ),
-                      SwitchListTile(
+                      LiquidGlassSwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l10n.readerContinuousReading),
                         subtitle: Text(l10n.readerContinuousReadingDesc),
@@ -852,7 +906,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                           ReaderDesktopImageSize.pageScale,
                         ),
                       if (AppPlatform.supportsReaderVolumeKeys)
-                        SwitchListTile(
+                        LiquidGlassSwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(l10n.readerVolumeKeyPageTurn),
                           subtitle: Text(l10n.readerVolumeKeyPageTurnDesc),
@@ -863,7 +917,7 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                             widget.onChanged();
                           },
                         ),
-                      SwitchListTile(
+                      LiquidGlassSwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(l10n.readerInstantPageTurn),
                         value: _user.readerInstantPageTurn,
@@ -876,76 +930,286 @@ class _ReaderSettingsPanelState extends State<_ReaderSettingsPanel> {
                     ],
                   ),
                 ),
-              const SizedBox(height: AppSpacing.sm),
-              SettingsSection(
-                key: const ValueKey('reader-long-press-zoom-card'),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    CollapsibleSwitchTile(
-                      title: l10n.readerLongPressZoom,
-                      subtitle: l10n.readerLongPressZoomDesc,
-                      switchKey: const ValueKey(
-                        'reader-long-press-zoom-switch',
+              if (!AppPlatform.supportsDesktopReaderInput) ...[
+                const SizedBox(height: AppSpacing.sm),
+                SettingsSection(
+                  key: const ValueKey('reader-long-press-zoom-card'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      CollapsibleSwitchTile(
+                        title: l10n.readerLongPressZoom,
+                        subtitle: l10n.readerLongPressZoomDesc,
+                        switchKey: const ValueKey(
+                          'reader-long-press-zoom-switch',
+                        ),
+                        expandKey: const ValueKey(
+                          'reader-long-press-zoom-details-toggle',
+                        ),
+                        value: _user.reader.longPressZoomEnabled,
+                        expanded: _zoomExpanded,
+                        onChanged: (value) async {
+                          await _user.reader.setLongPressZoomEnabled(value);
+                          if (!mounted) return;
+                          setState(() {});
+                          widget.onChanged();
+                        },
+                        onToggleExpanded: () =>
+                            setState(() => _zoomExpanded = !_zoomExpanded),
                       ),
-                      expandKey: const ValueKey(
-                        'reader-long-press-zoom-details-toggle',
+                      _details(
+                        expanded: _zoomExpanded,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            ReaderLongPressZoomSensitivityControl(
+                              title: l10n.readerLongPressZoomPanSensitivity,
+                              value: _user.reader.longPressZoomPanSensitivity,
+                              onCommitted: (value) async {
+                                await _user.reader
+                                    .setLongPressZoomPanSensitivity(value);
+                                if (!mounted) return;
+                                widget.onChanged();
+                              },
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            _buildLongPressZoomHoldDuration(l10n),
+                          ],
+                        ),
                       ),
-                      value: _user.reader.longPressZoomEnabled,
-                      expanded: _zoomExpanded,
-                      onChanged: (value) async {
-                        await _user.reader.setLongPressZoomEnabled(value);
-                        if (!mounted) return;
-                        setState(() {});
-                        widget.onChanged();
-                      },
-                      onToggleExpanded: () =>
-                          setState(() => _zoomExpanded = !_zoomExpanded),
-                    ),
-                    _details(
-                      expanded: _zoomExpanded,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          ReaderLongPressZoomSensitivityControl(
-                            title: l10n.readerLongPressZoomPanSensitivity,
-                            value: _user.reader.longPressZoomPanSensitivity,
-                            onCommitted: (value) async {
-                              await _user.reader.setLongPressZoomPanSensitivity(
-                                value,
-                              );
-                              if (!mounted) return;
-                              widget.onChanged();
-                            },
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          _buildLongPressZoomHoldDuration(l10n),
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              SettingsSection(
-                child: SwitchListTile.adaptive(
-                  key: const ValueKey('reader-keep-screen-on'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.novelReaderKeepScreenOn),
-                  value: _user.reader.keepScreenOn,
-                  onChanged: (value) async {
-                    await _user.reader.setKeepScreenOn(value);
-                    if (!mounted) return;
-                    setState(() {});
-                  },
+                const SizedBox(height: AppSpacing.sm),
+                SettingsSection(
+                  child: SwitchListTile.adaptive(
+                    key: const ValueKey('reader-keep-screen-on'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l10n.novelReaderKeepScreenOn),
+                    value: _user.reader.keepScreenOn,
+                    onChanged: (value) async {
+                      await _user.reader.setKeepScreenOn(value);
+                      if (!mounted) return;
+                      setState(() {});
+                    },
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: AppSpacing.sm),
               ReaderStatusSettingsSection(onChanged: widget.onChanged),
               const SizedBox(height: AppSpacing.sm),
               _buildImageLoadingSettings(l10n),
             ],
+          );
+
+    if (widget.isDesktopPanel) {
+      final borderColor = isDark
+          ? Colors.white.withValues(alpha: 0.12)
+          : Colors.black.withValues(alpha: 0.08);
+      final panelDecoration = BoxDecoration(
+        color: isDark
+            ? (isAmoled ? Colors.black.withValues(alpha: 0.86) : null)
+            : Colors.white.withValues(alpha: 0.93),
+        gradient: isDark && !isAmoled
+            ? LinearGradient(
+                begin: Alignment.topRight,
+                end: Alignment.bottomLeft,
+                colors: [
+                  const Color(0xFF2A212C).withValues(alpha: 0.82),
+                  const Color(0xFF1A1E2A).withValues(alpha: 0.84),
+                  const Color(0xFF161924).withValues(alpha: 0.86),
+                ],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+      );
+      final panelTheme = Theme.of(context).copyWith(
+        colorScheme: cs.copyWith(
+          surfaceContainerLow: isDark
+              ? Colors.white.withValues(alpha: 0.055)
+              : Colors.black.withValues(alpha: 0.03),
+          surfaceContainer: isDark
+              ? Colors.white.withValues(alpha: 0.07)
+              : Colors.black.withValues(alpha: 0.045),
+          surfaceContainerHigh: isDark
+              ? Colors.white.withValues(alpha: 0.095)
+              : Colors.black.withValues(alpha: 0.06),
+        ),
+        segmentedButtonTheme: SegmentedButtonThemeData(
+          style: ButtonStyle(
+            backgroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return cs.primary.withValues(alpha: isDark ? 0.24 : 0.16);
+              }
+              return isDark
+                  ? Colors.white.withValues(alpha: 0.045)
+                  : Colors.black.withValues(alpha: 0.03);
+            }),
+            foregroundColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.selected)) {
+                return isDark ? const Color(0xFFFFDCE3) : cs.primary;
+              }
+              return cs.onSurfaceVariant;
+            }),
+            side: WidgetStatePropertyAll(
+              BorderSide(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.10)
+                    : Colors.black.withValues(alpha: 0.08),
+              ),
+            ),
           ),
+        ),
+      );
+
+      return AnimatedOpacity(
+        duration: adaptiveDuration(context, const Duration(milliseconds: 200)),
+        opacity: _isDraggingBrightness ? 0.08 : 1.0,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.42 : 0.16),
+                  blurRadius: 32,
+                  offset: const Offset(-4, 12),
+                ),
+              ],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+                child: DecoratedBox(
+                  decoration: panelDecoration,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 14, 10, 12),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 30,
+                              height: 30,
+                              decoration: BoxDecoration(
+                                color: cs.primary.withValues(
+                                  alpha: isDark ? 0.18 : 0.12,
+                                ),
+                                borderRadius: BorderRadius.circular(9),
+                              ),
+                              child: Icon(
+                                Icons.tune_rounded,
+                                size: 17,
+                                color: cs.primary,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                l10n.readerSettingsTitle,
+                                style: tt.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              tooltip: MaterialLocalizations.of(
+                                context,
+                              ).closeButtonTooltip,
+                              style: IconButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                foregroundColor: cs.onSurfaceVariant,
+                              ),
+                              icon: const Icon(Icons.close_rounded, size: 19),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Divider(height: 1, thickness: 1, color: borderColor),
+                      Expanded(
+                        child: Theme(
+                          data: panelTheme,
+                          child: Scrollbar(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.fromLTRB(
+                                16,
+                                14,
+                                16,
+                                18,
+                              ),
+                              child: bodyContent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final mobilePanelTheme = Theme.of(context).copyWith(
+      colorScheme: cs.copyWith(
+        surfaceContainerLow: isDark
+            ? Colors.white.withValues(alpha: 0.055)
+            : Colors.white.withValues(alpha: 0.62),
+        surfaceContainer: isDark
+            ? Colors.white.withValues(alpha: 0.075)
+            : Colors.white.withValues(alpha: 0.72),
+        surfaceContainerHigh: isDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : Colors.white.withValues(alpha: 0.80),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: ButtonStyle(
+          backgroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return cs.primary.withValues(alpha: isDark ? 0.24 : 0.14);
+            }
+            return isDark
+                ? Colors.white.withValues(alpha: 0.05)
+                : Colors.white.withValues(alpha: 0.55);
+          }),
+          foregroundColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.selected)) {
+              return isDark ? const Color(0xFFFFDCE3) : cs.primary;
+            }
+            return cs.onSurfaceVariant;
+          }),
+          side: WidgetStatePropertyAll(
+            BorderSide(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.10)
+                  : Colors.black.withValues(alpha: 0.07),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return AnimatedOpacity(
+      duration: adaptiveDuration(context, const Duration(milliseconds: 200)),
+      opacity: _isDraggingBrightness ? 0 : 1.0,
+      child: AppSheet(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+          AppSpacing.lg,
+        ),
+        child: Theme(
+          data: mobilePanelTheme,
+          child: SingleChildScrollView(child: bodyContent),
         ),
       ),
     );

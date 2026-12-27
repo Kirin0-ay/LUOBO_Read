@@ -2,24 +2,77 @@ part of '../appearance_page.dart';
 
 class _AppearanceIconBox extends StatelessWidget {
   final Widget child;
+  final Color? tint;
 
-  const _AppearanceIconBox({required this.child});
+  const _AppearanceIconBox({required this.child, this.tint});
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = cs.brightness == Brightness.dark;
+    final color = tint ?? cs.primary;
     return Container(
-      width: 36,
-      height: 36,
+      width: 34,
+      height: 34,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: cs.primary.withValues(alpha: 0.10),
-        borderRadius: AppRadius.mdR,
+        color: color.withValues(alpha: isDark ? 0.18 : 0.13),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: color.withValues(alpha: isDark ? 0.24 : 0.16),
+          width: 0.8,
+        ),
       ),
       child: IconTheme.merge(
-        data: IconThemeData(color: cs.primary, size: 18),
+        data: IconThemeData(color: color, size: 18),
         child: child,
       ),
+    );
+  }
+}
+
+class _ThemeModeSegmented extends StatelessWidget {
+  final ThemeMode value;
+  final String systemLabel;
+  final String lightLabel;
+  final String darkLabel;
+  final ValueChanged<ThemeMode> onChanged;
+  final bool expand;
+
+  const _ThemeModeSegmented({
+    required this.value,
+    required this.systemLabel,
+    required this.lightLabel,
+    required this.darkLabel,
+    required this.onChanged,
+    this.expand = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LiquidGlassSegmented<ThemeMode>(
+      value: value,
+      onChanged: onChanged,
+      height: 36,
+      padding: 3.0,
+      expand: expand,
+      items: [
+        LiquidGlassSegmentedItem<ThemeMode>(
+          value: ThemeMode.system,
+          icon: Icons.brightness_auto_rounded,
+          label: systemLabel,
+        ),
+        LiquidGlassSegmentedItem<ThemeMode>(
+          value: ThemeMode.light,
+          icon: Icons.light_mode_rounded,
+          label: lightLabel,
+        ),
+        LiquidGlassSegmentedItem<ThemeMode>(
+          value: ThemeMode.dark,
+          icon: Icons.dark_mode_rounded,
+          label: darkLabel,
+        ),
+      ],
     );
   }
 }
@@ -51,57 +104,70 @@ class _AppearanceSliderControl extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final isDark = cs.brightness == Brightness.dark;
+    final tt = Theme.of(context).textTheme;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 32,
-                height: 32,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: colorScheme.primary.withValues(alpha: 0.10),
-                  borderRadius: AppRadius.mdR,
-                ),
-                child: Icon(icon, color: colorScheme.primary, size: 18),
-              ),
-              const SizedBox(width: AppSpacing.lg),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Text(title, style: textTheme.titleSmall)],
-                ),
-              ),
+              _AppearanceIconBox(child: Icon(icon)),
               const SizedBox(width: AppSpacing.md),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 52),
+              Expanded(
+                child: Text(
+                  title,
+                  style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w500),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: cs.surfaceContainerHighest.withValues(
+                    alpha: isDark ? 0.65 : 0.75,
+                  ),
+                  borderRadius: BorderRadius.circular(6),
+                ),
                 child: Text(
                   valueText,
-                  textAlign: TextAlign.end,
-                  style: textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+                  style: tt.labelSmall?.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface,
+                    fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm),
-          Slider(
-            value: value,
-            min: min,
-            max: max,
-            divisions: divisions,
-            label: valueText,
-            semanticFormatterCallback: semanticFormatterCallback,
-            onChanged: onChanged,
-            onChangeEnd: onChangeEnd,
+          const SizedBox(height: 10),
+          SliderTheme(
+            data: SliderTheme.of(context).copyWith(
+              trackHeight: 4,
+              tickMarkShape: SliderTickMarkShape.noTickMark,
+              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+              overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+              activeTrackColor: cs.primary,
+              inactiveTrackColor: cs.onSurface.withValues(
+                alpha: isDark ? 0.12 : 0.10,
+              ),
+              thumbColor: cs.primary,
+              overlayColor: cs.primary.withValues(alpha: 0.16),
+            ),
+            child: Slider(
+              value: value,
+              min: min,
+              max: max,
+              divisions: divisions,
+              label: valueText,
+              semanticFormatterCallback: semanticFormatterCallback,
+              onChanged: onChanged,
+              onChangeEnd: onChangeEnd,
+            ),
           ),
         ],
       ),
@@ -211,57 +277,78 @@ class _NavOrderDestination extends StatelessWidget {
 class _ThemeColorTile extends StatelessWidget {
   final Color color;
   final bool selected;
+  final bool isCustom;
   final VoidCallback onTap;
 
   const _ThemeColorTile({
     required this.color,
     required this.selected,
+    this.isCustom = false,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final hex = _colorToHex(color);
+    final checkColor =
+        ThemeData.estimateBrightnessForColor(color) == Brightness.dark
+        ? Colors.white
+        : Colors.black87;
 
     return Semantics(
       button: true,
       selected: selected,
       label: hex,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: AppRadius.lgR,
-          boxShadow: selected ? AppShadows.sm(cs) : const [],
-        ),
-        child: Material(
-          color: selected ? color.withValues(alpha: 0.14) : cs.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: AppRadius.lgR,
-            side: BorderSide(
-              color: selected
-                  ? color.withValues(alpha: 0.65)
-                  : cs.outlineVariant,
-            ),
-          ),
-          child: InkWell(
-            borderRadius: AppRadius.lgR,
-            onTap: onTap,
-            child: SizedBox(
-              width: 48,
-              height: 48,
-              child: Padding(
-                padding: const EdgeInsets.all(6),
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: color,
-                          borderRadius: AppRadius.smR,
-                        ),
+      child: StudioClickSpark(
+        sparkColor: color,
+        sparkRadius: 22,
+        child: StudioPressScale(
+          pressedScale: 0.90,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              onTap: onTap,
+              child: AnimatedScale(
+                scale: selected ? 1.08 : 1.0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutBack,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  width: 34,
+                  height: 34,
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? color : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.14),
+                        width: 0.8,
                       ),
                     ),
-                  ],
+                    child: Center(
+                      child: selected
+                          ? Icon(
+                              Icons.check_rounded,
+                              size: 15,
+                              color: checkColor,
+                            )
+                          : isCustom
+                          ? Icon(
+                              Icons.colorize_rounded,
+                              size: 14,
+                              color: checkColor,
+                            )
+                          : null,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -281,66 +368,4 @@ String _formatRefreshRate(int refreshRate, AppLocalizations l10n) {
   return refreshRate == UserManager.defaultDisplayModeRefreshRate
       ? l10n.appearanceAutoSystem
       : '${refreshRate}Hz';
-}
-
-class _LogoOptionTile extends StatelessWidget {
-  final String assetPath;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _LogoOptionTile({
-    required this.assetPath,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final fileName = assetPath.split('/').last;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: fileName,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: AppRadius.lgR,
-          boxShadow: selected ? AppShadows.sm(cs) : const [],
-        ),
-        child: Material(
-          color: selected ? cs.primary.withValues(alpha: 0.12) : cs.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: AppRadius.lgR,
-            side: BorderSide(
-              color: selected ? cs.primary : cs.outlineVariant,
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: InkWell(
-            borderRadius: AppRadius.lgR,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Stack(
-                children: [
-                  Image.asset(assetPath, width: 48, height: 48),
-                  if (selected)
-                    Positioned(
-                      top: 0,
-                      right: 0,
-                      child: Icon(
-                        Icons.check_circle,
-                        size: 14,
-                        color: cs.primary,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

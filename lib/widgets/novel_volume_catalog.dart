@@ -70,6 +70,7 @@ class NovelVolumeCatalog extends StatefulWidget {
     this.selectionMode = false,
     this.enabled = true,
     this.refreshing = false,
+    this.desktopStyle = false,
     this.bottomPadding = 80,
     this.errorMessage,
   });
@@ -89,6 +90,7 @@ class NovelVolumeCatalog extends StatefulWidget {
   final bool selectionMode;
   final bool enabled;
   final bool refreshing;
+  final bool desktopStyle;
   final double bottomPadding;
   final String Function(Object error)? errorMessage;
 

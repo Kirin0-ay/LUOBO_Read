@@ -404,8 +404,8 @@ extension _ReaderScrollMode on _ReaderPageState {
                   ? null
                   : const AlwaysScrollableScrollPhysics(),
               minCacheExtent: _isHorizontalScrollMode
-                  ? viewportSize.width
-                  : viewportSize.height,
+                  ? viewportSize.width * 2
+                  : viewportSize.height * 2,
               itemCount: totalItems,
               separatorBuilder: (_, i) {
                 final item = items[i];
@@ -436,7 +436,7 @@ extension _ReaderScrollMode on _ReaderPageState {
                       commentCount: _commentCountFor(chapter),
                       isHorizontalScroll: _isHorizontalScrollMode,
                       tailExtent: _scrollModeTailExtent(context),
-                      onCatalog: _exitToCatalog,
+                      onCatalog: _showCatalogDialog,
                       onComments: () => _showChapterComments(chapter: chapter),
                     );
                   case ChainScrollItemKind.image:
@@ -484,7 +484,7 @@ extension _ReaderScrollMode on _ReaderPageState {
                       commentCount: _continuousReading
                           ? _commentCountFor(_chain.last)
                           : _commentCount,
-                      onCatalog: _exitToCatalog,
+                      onCatalog: _showCatalogDialog,
                       onComments: _continuousReading
                           ? () => _showChapterComments(chapter: _chain.last)
                           : _showChapterComments,
@@ -504,7 +504,7 @@ extension _ReaderScrollMode on _ReaderPageState {
                       commentCount: _commentCountFor(_chain.last),
                       isHorizontalScroll: _isHorizontalScrollMode,
                       tailExtent: _scrollModeTailExtent(context),
-                      onCatalog: _exitToCatalog,
+                      onCatalog: _showCatalogDialog,
                       onComments: () =>
                           _showChapterComments(chapter: _chain.last),
                     );

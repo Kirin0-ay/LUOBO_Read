@@ -32,6 +32,11 @@ class _ResultScrollListenerState extends State<ResultScrollListener> {
   void didUpdateWidget(covariant ResultScrollListener oldWidget) {
     super.didUpdateWidget(oldWidget);
     _canScrollUp = widget.canScrollUp;
+    if (widget.autoFillViewport &&
+        widget.onLoadMore != null &&
+        (oldWidget.onLoadMore == null || !oldWidget.autoFillViewport)) {
+      _scheduleAutoFill();
+    }
   }
 
   void _scheduleAutoFill() {
@@ -42,8 +47,7 @@ class _ResultScrollListenerState extends State<ResultScrollListener> {
       if (!mounted || !widget.autoFillViewport) return;
       final metrics = _lastMetrics;
       if (metrics == null) return;
-      if (metrics.pixels <= metrics.minScrollExtent + 0.5 &&
-          metrics.extentAfter < 300) {
+      if (metrics.extentAfter < 360) {
         widget.onLoadMore?.call();
       }
     });
@@ -69,8 +73,7 @@ class _ResultScrollListenerState extends State<ResultScrollListener> {
           _updateScrollability(metrics);
           if (widget.autoFillViewport) {
             _lastMetrics = metrics;
-            if (metrics.pixels <= metrics.minScrollExtent + 0.5 &&
-                metrics.extentAfter < 300) {
+            if (metrics.extentAfter < 360) {
               _scheduleAutoFill();
             }
           }

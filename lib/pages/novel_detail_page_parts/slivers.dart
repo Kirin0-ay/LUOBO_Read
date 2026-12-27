@@ -205,7 +205,7 @@ extension _NovelDetailSliversPart on _NovelDetailPageState {
     ];
   }
 
-  List<Widget> _buildVolumeSlivers() {
+  List<Widget> _buildVolumeSlivers({bool desktopStyle = false}) {
     final l10n = AppLocalizations.of(context)!;
     return [
       if (_volumesLoading && _volumes.isEmpty)
@@ -231,10 +231,10 @@ extension _NovelDetailSliversPart on _NovelDetailPageState {
         if (_downloadSelectionMode)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.sm,
-                AppSpacing.lg,
+              padding: EdgeInsets.fromLTRB(
+                desktopStyle ? 24 : AppSpacing.lg,
+                desktopStyle ? 16 : AppSpacing.sm,
+                desktopStyle ? 24 : AppSpacing.lg,
                 0,
               ),
               child: Wrap(
@@ -282,9 +282,9 @@ extension _NovelDetailSliversPart on _NovelDetailPageState {
               ),
             ),
           ),
-        _buildVolumeCatalog(),
+        _buildVolumeCatalog(desktopStyle: desktopStyle),
       ],
-      if (_volumes.isEmpty)
+      if (_volumes.isEmpty && !desktopStyle)
         SliverPadding(padding: EdgeInsets.only(bottom: _volumeBottomPadding)),
     ];
   }
@@ -296,7 +296,7 @@ extension _NovelDetailSliversPart on _NovelDetailPageState {
           ).scale(1).clamp(1.0, double.infinity) +
       (_hasDownloads ? 56 + AppSpacing.md : 0);
 
-  Widget _buildVolumeCatalog() {
+  Widget _buildVolumeCatalog({bool desktopStyle = false}) {
     final source = DownloadFirstNovelReaderSource(
       ref.read(novelDownloadStoreProvider),
       RepositoryNovelReaderSource(ref.read(novelRepositoryProvider)),
@@ -311,7 +311,11 @@ extension _NovelDetailSliversPart on _NovelDetailPageState {
       loadDetail: (id) => source.loadVolumeDetail(widget.pathWord, id),
       loadImageBytes: (id, url) =>
           source.loadImageBytes(widget.pathWord, id, url),
-      gridItemBuilder: (_, item) => _buildVolumeCard(volumeFor(item.id), item),
+      gridItemBuilder: (_, item) => _buildVolumeCard(
+        volumeFor(item.id),
+        item,
+        desktopStyle: desktopStyle,
+      ),
       onChapterTap: (id, target, resume) => unawaited(
         _read(volume: volumeFor(id), target: target, resumeChapter: resume),
       ),
@@ -326,7 +330,8 @@ extension _NovelDetailSliversPart on _NovelDetailPageState {
       selectionMode: _downloadSelectionMode,
       enabled: !_opening && !_enqueuingDownloads,
       refreshing: _refreshingDetail || _refreshingVolumes,
-      bottomPadding: _volumeBottomPadding,
+      desktopStyle: desktopStyle,
+      bottomPadding: desktopStyle ? 0 : _volumeBottomPadding,
     );
   }
 
@@ -354,8 +359,9 @@ extension _NovelDetailSliversPart on _NovelDetailPageState {
 
   Widget _buildVolumeCard(
     NovelVolume volume,
-    NovelVolumeCatalogItem item,
-  ) => ChapterCard(
+    NovelVolumeCatalogItem item, {
+    bool desktopStyle = false,
+  }) => ChapterCard(
     key: ValueKey('novel-volume-${volume.id}'),
     name: item.name,
     subtitle: item.subtitle,
@@ -364,6 +370,7 @@ extension _NovelDetailSliversPart on _NovelDetailPageState {
         volume.id == (_hasLocalResume ? _progress?.volumeId : _remoteVolumeId),
     isRead: item.isRead,
     isDownloaded: item.isDownloaded,
+    desktopStyle: desktopStyle,
     progressRatio: item.progressRatio,
     onTap: _opening || _enqueuingDownloads || !item.enabled
         ? null

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
 import '../models/comic.dart' as comic_model;
 import '../theme/app_radius.dart';
+import 'liquid_ui_controls.dart';
 
 /// 漫画详情信息区的 chip 组件（作者/状态/地区/主题），供漫画详情页与
 /// 本地漫画详情页共用，保证两处渲染一致。
@@ -52,10 +53,13 @@ class InfoChip extends StatelessWidget {
         child: content,
       );
     }
-    return Material(
-      color: color,
-      borderRadius: AppRadius.lgR,
-      child: InkWell(onTap: onTap, borderRadius: AppRadius.lgR, child: content),
+    return LiquidGlassButton(
+      onPressed: onTap,
+      tint: color,
+      foregroundColor: textColor,
+      padding: EdgeInsets.zero,
+      pressedScale: 1.06,
+      child: content,
     );
   }
 }
@@ -69,39 +73,29 @@ class AuthorChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Material(
-      color: cs.primaryContainer,
-      borderRadius: AppRadius.lgR,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.lgR,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.person_search_outlined,
-                size: 12,
-                color: cs.onPrimaryContainer,
-              ),
-              const SizedBox(width: 3),
-              Flexible(
-                child: Text(
-                  author.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: cs.onPrimaryContainer,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
+    return LiquidGlassButton(
+      onPressed: onTap,
+      selected: true,
+      tint: cs.primary.withValues(alpha: isDark ? 0.24 : 0.16),
+      foregroundColor: isDark ? cs.primary : cs.onPrimaryContainer,
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      pressedScale: 1.06,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.person_search_outlined, size: 12),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              author.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -123,34 +117,26 @@ class ThemeChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color,
-      borderRadius: AppRadius.lgR,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: AppRadius.lgR,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.label_outline, size: 12, color: textColor),
-              const SizedBox(width: 3),
-              Flexible(
-                child: Text(
-                  theme.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: textColor,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
+    return LiquidGlassButton(
+      onPressed: onTap,
+      tint: color,
+      foregroundColor: textColor,
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      pressedScale: 1.06,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.label_outline, size: 12),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              theme.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

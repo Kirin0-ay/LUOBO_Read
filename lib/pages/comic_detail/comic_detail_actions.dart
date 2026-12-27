@@ -70,11 +70,15 @@ extension _ComicDetailActions on _ComicDetailPageState {
     final authorName = author.name.trim().isEmpty
         ? authorPathWord
         : author.name.trim();
+    final sourceId = JmMangaSource.isJmPathWord(widget.pathWord)
+        ? JmMangaSource.sourceId
+        : null;
     context.pushNamed(
       AppRoutes.ranking,
       extra: RankingExtra(
         authorPathWord: authorPathWord,
         authorName: authorName,
+        sourceId: sourceId,
       ),
     );
   }
@@ -93,9 +97,16 @@ extension _ComicDetailActions on _ComicDetailPageState {
     final themeName = theme.name.trim().isEmpty
         ? themePathWord
         : theme.name.trim();
+    final sourceId = JmMangaSource.isJmPathWord(widget.pathWord)
+        ? JmMangaSource.sourceId
+        : null;
     context.pushNamed(
       AppRoutes.ranking,
-      extra: RankingExtra(themePathWord: themePathWord, themeName: themeName),
+      extra: RankingExtra(
+        themePathWord: themePathWord,
+        themeName: themeName,
+        sourceId: sourceId,
+      ),
     );
   }
 

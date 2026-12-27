@@ -28,8 +28,11 @@ extension _NetworkAdvancedSection on _NetworkPageState {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.tune_rounded, color: cs.onSurfaceVariant),
-                    const SizedBox(width: AppSpacing.lg),
+                    SettingIconBadge(
+                      icon: Icons.tune_rounded,
+                      color: cs.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Text(
                         l10n.networkAdvancedSettings,
@@ -67,7 +70,7 @@ extension _NetworkAdvancedSection on _NetworkPageState {
       children: [
         _buildCopyLoginHostSection(l10n, tt, cs),
         const SizedBox(height: AppSpacing.md),
-        SwitchListTile(
+        LiquidGlassSwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.networkCopyAutoUpdate, style: tt.bodyMedium),
           subtitle: Text(

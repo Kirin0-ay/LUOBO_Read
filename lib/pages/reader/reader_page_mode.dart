@@ -353,7 +353,7 @@ extension _ReaderPageMode on _ReaderPageState {
                 _PageModeEndActions(
                   hasNext: chapter.next != null,
                   commentCount: _commentCountFor(chapter),
-                  onCatalog: _exitToCatalog,
+                  onCatalog: _showCatalogDialog,
                   onComments: () => _showChapterComments(chapter: chapter),
                   onNextChapter: chapter.next != null
                       ? () => _goChapter(chapter.next)

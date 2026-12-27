@@ -159,6 +159,70 @@ List<double>? computeMangaCropBounds({
     if (y < height - 1) seedAgainst(index + width, backgroundColors);
   }
 
+  // 忽略漂浮在右下角留白/留黑里的孤立水印或小页码（完全位于右下角 15%×6.5% 内且不与主画面相连），
+  // 避免在线超分锐化后的半透明水印把右侧与底边真实白边/黑边死死卡住，同时对满出血画格零误裁。
+  final wmX0 = (width * 0.85).floor();
+  final wmY0 = (height * 0.935).floor();
+  if (wmX0 > 0 && wmY0 > 0 && wmX0 < width && wmY0 < height) {
+    final connectedToMain = Uint8List(pixelCount);
+    final fgStack = <int>[];
+    // 从小盒上边界（wmY0）和左边界（wmX0）中紧邻盒外主画面的前景像素出发做连通标记。
+    for (var x = wmX0; x < width; x++) {
+      final idx = wmY0 * width + x;
+      if (background[idx] == 0 && background[idx - width] == 0) {
+        connectedToMain[idx] = 1;
+        fgStack.add(idx);
+      }
+    }
+    for (var y = wmY0; y < height; y++) {
+      final idx = y * width + wmX0;
+      if (background[idx] == 0 &&
+          background[idx - 1] == 0 &&
+          connectedToMain[idx] == 0) {
+        connectedToMain[idx] = 1;
+        fgStack.add(idx);
+      }
+    }
+    while (fgStack.isNotEmpty) {
+      final idx = fgStack.removeLast();
+      final x = idx % width;
+      final y = idx ~/ width;
+      if (x > wmX0 &&
+          background[idx - 1] == 0 &&
+          connectedToMain[idx - 1] == 0) {
+        connectedToMain[idx - 1] = 1;
+        fgStack.add(idx - 1);
+      }
+      if (x + 1 < width &&
+          background[idx + 1] == 0 &&
+          connectedToMain[idx + 1] == 0) {
+        connectedToMain[idx + 1] = 1;
+        fgStack.add(idx + 1);
+      }
+      if (y > wmY0 &&
+          background[idx - width] == 0 &&
+          connectedToMain[idx - width] == 0) {
+        connectedToMain[idx - width] = 1;
+        fgStack.add(idx - width);
+      }
+      if (y + 1 < height &&
+          background[idx + width] == 0 &&
+          connectedToMain[idx + width] == 0) {
+        connectedToMain[idx + width] = 1;
+        fgStack.add(idx + width);
+      }
+    }
+    for (var y = wmY0; y < height; y++) {
+      final rowOffset = y * width;
+      for (var x = wmX0; x < width; x++) {
+        final idx = rowOffset + x;
+        if (background[idx] == 0 && connectedToMain[idx] == 0) {
+          background[idx] = 1;
+        }
+      }
+    }
+  }
+
   final rowCount = List<int>.filled(height, 0);
   final colCount = List<int>.filled(width, 0);
   for (var y = 0; y < height; y++) {
@@ -203,43 +267,19 @@ List<double>? computeMangaCropBounds({
 
   final padX = math.max(1.5, contentWidth * minPaddingRatio);
   final padY = math.max(1.5, contentHeight * minPaddingRatio);
-  double scale;
-  switch (mode) {
-    case MangaCropViewportMode.contain:
-      scale = math.min(
-        viewportWidth / (contentWidth + padX * 2),
-        viewportHeight / (contentHeight + padY * 2),
-      );
-    case MangaCropViewportMode.fitWidth:
-      scale = viewportWidth / (contentWidth + padX * 2);
-    case MangaCropViewportMode.fitHeight:
-      scale = viewportHeight / (contentHeight + padY * 2);
-  }
-  if (scale <= 0 || !scale.isFinite) return null;
 
-  // 视口在保持“不超出手机宽/高”的前提下，最多还能保留多少原始边距。
-  double allowX;
-  double allowY;
-  switch (mode) {
-    case MangaCropViewportMode.contain:
-      allowX = math.max(padX, (viewportWidth / scale - contentWidth) / 2);
-      allowY = math.max(padY, (viewportHeight / scale - contentHeight) / 2);
-    case MangaCropViewportMode.fitWidth:
-      allowX = padX;
-      allowY = math.max(padY, (viewportHeight / scale - contentHeight) / 2);
-    case MangaCropViewportMode.fitHeight:
-      allowX = math.max(padX, (viewportWidth / scale - contentWidth) / 2);
-      allowY = padY;
-  }
-
+  // 直接按内容外接框 + 安全边距裁剪四边白边/黑边：
+  // 之前按视口长宽比余量放大 allowX/allowY，在 9:19.5 手机竖屏下会把
+  // 上下高达 30%~35% 的白边/黑边全部保留不裁（在深色模式、黑边页与竖向
+  // 滚动模式下肉眼看起来就像裁边完全未生效）。
   final marginLeft = contentLeft;
   final marginTop = contentTop;
   final marginRight = sourceWidth - contentRight;
   final marginBottom = sourceHeight - contentBottom;
-  final keepLeft = math.min(marginLeft, allowX);
-  final keepTop = math.min(marginTop, allowY);
-  final keepRight = math.min(marginRight, allowX);
-  final keepBottom = math.min(marginBottom, allowY);
+  final keepLeft = math.min(marginLeft, padX);
+  final keepTop = math.min(marginTop, padY);
+  final keepRight = math.min(marginRight, padX);
+  final keepBottom = math.min(marginBottom, padY);
 
   final cropLeft = (contentLeft - keepLeft).clamp(0.0, sourceWidth.toDouble());
   final cropTop = (contentTop - keepTop).clamp(0.0, sourceHeight.toDouble());
@@ -299,7 +339,6 @@ class AutoCropImageProvider extends ImageProvider<AutoCropImageProvider> {
 
   static final Map<String, Future<Rect?>> _cropRectCache = {};
 
-  @visibleForTesting
   static void clearCropCache() => _cropRectCache.clear();
 
   @override
@@ -356,12 +395,22 @@ class AutoCropImageProvider extends ImageProvider<AutoCropImageProvider> {
     ui.Image source,
   ) {
     final cacheKey =
-        '${key.analysisKey}|${key.viewportSize.width.round()}x'
+        '${key.analysisKey}|${source.width}x${source.height}|'
+        '${key.viewportSize.width.round()}x'
         '${key.viewportSize.height.round()}|${key.mode.name}|'
         '${key.minPaddingRatio}|${key.tolerance}';
     final cached = _cropRectCache[cacheKey];
     if (cached != null) return cached;
-    final future = _analyzeCropRect(key, source);
+    late final Future<Rect?> future;
+    future = _analyzeCropRect(key, source).catchError((
+      Object error,
+      StackTrace stack,
+    ) {
+      if (identical(_cropRectCache[cacheKey], future)) {
+        _cropRectCache.remove(cacheKey);
+      }
+      Error.throwWithStackTrace(error, stack);
+    });
     _cropRectCache[cacheKey] = future;
     if (_cropRectCache.length > 160) {
       _cropRectCache.remove(_cropRectCache.keys.first);
@@ -397,19 +446,17 @@ class AutoCropImageProvider extends ImageProvider<AutoCropImageProvider> {
       final rgba = Uint8List.fromList(
         data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
       );
-      final bounds = await Isolate.run(
-        () => computeMangaCropBounds(
-          rgba: rgba,
-          width: width,
-          height: height,
-          sourceWidth: sourceWidth,
-          sourceHeight: sourceHeight,
-          viewportWidth: key.viewportSize.width,
-          viewportHeight: key.viewportSize.height,
-          mode: key.mode,
-          minPaddingRatio: key.minPaddingRatio,
-          tolerance: key.tolerance,
-        ),
+      final bounds = await _computeBoundsInIsolate(
+        rgba: rgba,
+        width: width,
+        height: height,
+        sourceWidth: sourceWidth,
+        sourceHeight: sourceHeight,
+        viewportWidth: key.viewportSize.width,
+        viewportHeight: key.viewportSize.height,
+        mode: key.mode,
+        minPaddingRatio: key.minPaddingRatio,
+        tolerance: key.tolerance,
       );
       if (bounds == null) return null;
       return Rect.fromLTRB(bounds[0], bounds[1], bounds[2], bounds[3]);
@@ -418,10 +465,49 @@ class AutoCropImageProvider extends ImageProvider<AutoCropImageProvider> {
     }
   }
 
+  /// 独立静态方法执行 Isolate.run，确保闭包只捕获可跨 Isolate 传递的原始值，
+  /// 绝不捕获含 CachedNetworkImageProvider / CacheManager 句柄的 [AutoCropImageProvider]
+  /// 或 [ui.Image]（否则在线阅读会在 Isolate.run 抛出 unsendable 异常并静默回退原图）。
+  static Future<List<double>?> _computeBoundsInIsolate({
+    required Uint8List rgba,
+    required int width,
+    required int height,
+    required int sourceWidth,
+    required int sourceHeight,
+    required double viewportWidth,
+    required double viewportHeight,
+    required MangaCropViewportMode mode,
+    required double minPaddingRatio,
+    required int tolerance,
+  }) {
+    return Isolate.run(
+      () => computeMangaCropBounds(
+        rgba: rgba,
+        width: width,
+        height: height,
+        sourceWidth: sourceWidth,
+        sourceHeight: sourceHeight,
+        viewportWidth: viewportWidth,
+        viewportHeight: viewportHeight,
+        mode: mode,
+        minPaddingRatio: minPaddingRatio,
+        tolerance: tolerance,
+      ),
+    );
+  }
+
+  static const int _maxCroppedTextureDim = 3840;
+
   static Future<ui.Image?> _cropImage(ui.Image source, Rect rect) async {
-    final width = rect.width.round();
-    final height = rect.height.round();
-    if (width < 1 || height < 1) return null;
+    final rawWidth = rect.width.round();
+    final rawHeight = rect.height.round();
+    if (rawWidth < 1 || rawHeight < 1) return null;
+    final maxSide = math.max(rawWidth, rawHeight);
+    final scale = maxSide > _maxCroppedTextureDim
+        ? _maxCroppedTextureDim / maxSide
+        : 1.0;
+    final width = math.max(1, (rawWidth * scale).round());
+    final height = math.max(1, (rawHeight * scale).round());
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder);
     canvas.drawImageRect(

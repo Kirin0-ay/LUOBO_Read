@@ -67,73 +67,75 @@ extension _BookshelfGrids on _BookshelfPageState {
         : _items;
     final skeletonCount = _loadingMore ? 6 : 0;
     final totalCount = filtered.length + skeletonCount;
-    return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: hp),
-      sliver: SliverGrid(
-        delegate: SliverChildBuilderDelegate((_, i) {
-          if (i >= filtered.length) {
-            return const ComicCardSkeleton();
-          }
-          final item = filtered[i];
-          final state = _readState(item);
-          final heroTagBase = ComicHeroTags.base(
-            scope: _isFiltering ? 'bookshelf-updates' : 'bookshelf',
-            pathWord: item.comic.pathWord,
-            index: i,
-          );
-          final totalChapters =
-              item.comic.groups?.values.fold<int>(
-                0,
-                (sum, group) => sum + group.count,
-              ) ??
-              0;
-          final readChapters = _readChapters[item.comic.pathWord]?.length ?? 0;
-          final progress = totalChapters > 0
-              ? (readChapters / totalChapters).clamp(0.0, 1.0)
-              : null;
-          final cs = Theme.of(context).colorScheme;
-          return Stack(
-            children: [
-              ComicCard(
-                comic: item.comic,
-                heroTagBase: heroTagBase,
-                onTap: () => _openComicDetail(item, heroTagBase),
-              ),
-              if (state == BookshelfReadState.hasUpdate)
-                const UpdateBadge()
-              else if (state == BookshelfReadState.unread)
-                const UnreadBadge(),
-              if (progress != null)
-                Positioned(
-                  left: 8,
-                  right: 8,
-                  bottom: 40,
-                  child: IgnorePointer(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 3,
-                        backgroundColor: cs.outlineVariant.withValues(
-                          alpha: 0.4,
+    return SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final gridWidth = (constraints.crossAxisExtent - hp * 2).clamp(
+          1.0,
+          double.infinity,
+        );
+        return SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: hp),
+          sliver: SliverGrid(
+            delegate: SliverChildBuilderDelegate((_, i) {
+              if (i >= filtered.length) {
+                return const ComicCardSkeleton();
+              }
+              final item = filtered[i];
+              final state = _readState(item);
+              final heroTagBase = ComicHeroTags.base(
+                scope: _isFiltering ? 'bookshelf-updates' : 'bookshelf',
+                pathWord: item.comic.pathWord,
+                index: i,
+              );
+              final totalChapters =
+                  item.comic.groups?.values.fold<int>(
+                    0,
+                    (sum, group) => sum + group.count,
+                  ) ??
+                  0;
+              final readChapters =
+                  _readChapters[item.comic.pathWord]?.length ?? 0;
+              final progress = totalChapters > 0
+                  ? (readChapters / totalChapters).clamp(0.0, 1.0)
+                  : null;
+              final cs = Theme.of(context).colorScheme;
+              return Stack(
+                children: [
+                  ComicCard(
+                    comic: item.comic,
+                    heroTagBase: heroTagBase,
+                    onTap: () => _openComicDetail(item, heroTagBase),
+                  ),
+                  if (state == BookshelfReadState.hasUpdate)
+                    const UpdateBadge()
+                  else if (state == BookshelfReadState.unread)
+                    const UnreadBadge(),
+                  if (progress != null)
+                    Positioned(
+                      left: 8,
+                      right: 8,
+                      bottom: 40,
+                      child: IgnorePointer(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: LinearProgressIndicator(
+                            value: progress,
+                            minHeight: 3,
+                            backgroundColor: cs.outlineVariant.withValues(
+                              alpha: 0.4,
+                            ),
+                            color: cs.primary,
+                          ),
                         ),
-                        color: cs.primary,
                       ),
                     ),
-                  ),
-                ),
-            ],
-          );
-        }, childCount: totalCount),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: ScreenLayout.cardExtent(
-            MediaQuery.sizeOf(context).width,
+                ],
+              );
+            }, childCount: totalCount),
+            gridDelegate: ResponsiveCoverGrid.mangaDelegate(gridWidth),
           ),
-          childAspectRatio: 0.55,
-          mainAxisSpacing: 12,
-          crossAxisSpacing: 12,
-        ),
-      ),
+        );
+      },
     );
   }
 

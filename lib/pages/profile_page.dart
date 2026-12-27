@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,20 +15,18 @@ import '../repositories/epub_library.dart';
 import '../routing/app_router.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
-import '../theme/app_shadows.dart';
-import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
+import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
 import '../utils/novel_chapter_display.dart';
 import '../utils/novel_reading_store.dart';
 import '../utils/reading_history.dart';
 import '../widgets/branch_bottom_slack.dart';
 import '../widgets/setting_tile_group.dart';
+import '../widgets/studio_motion.dart';
 import 'about_page.dart' show AboutPage;
 import 'appearance_page.dart';
 import 'backup_page.dart';
-import 'bookmarks_page.dart';
-import 'download_center_page.dart';
 import 'general_page.dart';
 import 'network_page.dart';
 import 'remote_library_page.dart';
@@ -47,8 +46,6 @@ enum _DesktopProfilePane {
   about,
   upscaleManager,
   remoteLibrary,
-  downloadCenter,
-  bookmarks,
 }
 
 class ProfilePage extends StatefulWidget {
@@ -161,13 +158,16 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final isDesktop = constraints.maxWidth >= _desktopWorkbenchBreakpoint;
-          return isDesktop
-              ? _buildDesktopWorkbench(context)
-              : _buildMobileProfile(context);
-        },
+      body: StudioAmbientBackdrop(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final isDesktop =
+                constraints.maxWidth >= _desktopWorkbenchBreakpoint;
+            return isDesktop
+                ? _buildDesktopWorkbench(context)
+                : _buildMobileProfile(context);
+          },
+        ),
       ),
     );
   }

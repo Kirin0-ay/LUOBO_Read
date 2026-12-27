@@ -15,8 +15,9 @@ import '../theme/app_radius.dart';
 import '../theme/app_spacing.dart';
 import '../utils/app_logger.dart';
 import '../utils/toast.dart';
-import '../widgets/setting_action_tile.dart';
 import '../widgets/setting_tile_group.dart';
+import '../widgets/settings_section.dart';
+import '../widgets/studio_motion.dart';
 
 part 'about/update_card_actions.dart';
 part 'about/update_card_builders.dart';
@@ -87,8 +88,8 @@ class _AboutPageState extends State<AboutPage> {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
 
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.aboutTitle)),
+    return SettingsPageScaffold(
+      titleText: l10n.aboutTitle,
       body: FutureBuilder<PackageInfo>(
         future: PackageInfo.fromPlatform(),
         builder: (context, snapshot) {
@@ -96,80 +97,156 @@ class _AboutPageState extends State<AboutPage> {
               ? '${snapshot.data!.version}+${snapshot.data!.buildNumber}'
               : '...';
 
-          return Column(
-            children: [
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 32),
-                  children: [
-                    Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: AppRadius.lgR,
-                          child: Image.asset(
-                            _user.appLogoPath,
-                            width: 52,
-                            height: 52,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'LUOBO Read',
-                                style: tt.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
-                                  height: 1.15,
+          return Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 760),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final compactActions = constraints.maxWidth < 540;
+                        final actionButtons = Wrap(
+                          spacing: 10,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.tonalIcon(
+                              onPressed: () => _openExternalLink(_feedbackUrl),
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
                                 ),
                               ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                version,
-                                style: tt.bodySmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
-                                  height: 1.2,
+                              icon: const Icon(
+                                Icons.feedback_outlined,
+                                size: 18,
+                              ),
+                              label: Text(l10n.aboutFeedbackLabel),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () =>
+                                  context.pushNamed(AppRoutes.appLog),
+                              style: OutlinedButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 10,
                                 ),
                               ),
-                              const SizedBox(height: AppSpacing.xs),
-                              Text(
-                                l10n.aboutBrandTagline,
-                                style: tt.bodySmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
-                                  height: 1.2,
-                                ),
+                              icon: const Icon(
+                                Icons.bug_report_outlined,
+                                size: 18,
                               ),
-                            ],
-                          ),
-                        ),
-                      ],
+                              label: Text(l10n.aboutLogTitle),
+                            ),
+                          ],
+                        );
+
+                        final brandRow = Row(
+                          children: [
+                            ClipRRect(
+                              borderRadius: AppRadius.lgR,
+                              child: Image.asset(
+                                _user.appLogoPath,
+                                width: 56,
+                                height: 56,
+                                fit: BoxFit.cover,
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text(
+                                        'LUOBO Read',
+                                        style: tt.titleLarge?.copyWith(
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: -0.2,
+                                          height: 1.15,
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: cs.primary.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                          borderRadius: AppRadius.fullR,
+                                        ),
+                                        child: Text(
+                                          'v$version',
+                                          style: tt.labelSmall?.copyWith(
+                                            color: cs.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    l10n.aboutBrandTagline,
+                                    style: tt.bodySmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                      height: 1.3,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        );
+
+                        return ListView(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
+                          children: [
+                            StudioGlassSurface(
+                              borderRadius: BorderRadius.circular(22),
+                              child: Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: compactActions
+                                    ? Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          brandRow,
+                                          const SizedBox(height: 16),
+                                          actionButtons,
+                                        ],
+                                      )
+                                    : Row(
+                                        children: [
+                                          Expanded(child: brandRow),
+                                          const SizedBox(width: 16),
+                                          actionButtons,
+                                        ],
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.lg),
+                            _buildLegalCard(cs, l10n),
+                          ],
+                        );
+                      },
                     ),
-                    const SizedBox(height: AppSpacing.xl),
-                    SettingTileGroup(
-                      axis: Axis.horizontal,
-                      children: [
-                        SettingActionTile(
-                          icon: const Icon(Icons.feedback_outlined),
-                          label: l10n.aboutFeedbackLabel,
-                          onTap: () => _openExternalLink(_feedbackUrl),
-                        ),
-                        SettingActionTile(
-                          icon: const Icon(Icons.bug_report_outlined),
-                          label: l10n.aboutLogTitle,
-                          onTap: () => context.pushNamed(AppRoutes.appLog),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    _buildLegalCard(cs, l10n),
-                  ],
-                ),
+                  ),
+                  const _HitokotoFooter(),
+                ],
               ),
-              const _HitokotoFooter(),
-            ],
+            ),
           );
         },
       ),

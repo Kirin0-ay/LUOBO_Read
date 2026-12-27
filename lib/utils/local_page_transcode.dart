@@ -21,25 +21,104 @@ class LocalPageTranscoder {
 
   static const int maxCacheFiles = 100;
   static const int quality = 90;
+  static const int remoteQuality = 84;
+  static const int minTargetWidth = 480;
+  static const int maxTargetWidth = 4096;
   static const int _minPngBytes = 8 * 1024;
   static const int _minNonPngBytes = 512 * 1024;
+  static const int _minResizeBytes = 32 * 1024;
   static const String _cacheDirName = 'local_library_webp_cache_v1';
-  static const String _cacheVersion = 'v1';
+  static const String _cacheVersion = 'v2';
 
   static final Map<String, Future<Uint8List>> _inflight = {};
   static Future<void> _cacheQueue = Future<void>.value();
 
-  static Future<Uint8List> optimize(String source, Uint8List bytes) async {
-    if (!_shouldTranscode(bytes)) return bytes;
+  /// 规范化远程客户端传入的目标最大宽度；非法或未传返回 null（保持原尺寸）。
+  static int? normalizeMaxWidth(int? raw) {
+    if (raw == null || raw <= 0) return null;
+    return raw.clamp(minTargetWidth, maxTargetWidth);
+  }
+
+  /// 直接读取已落盘（或正在转码中）的 WebP 缓存，命中时无需再从 ZIP/磁盘读取原图。
+  static Future<Uint8List?> readCached(
+    String source, {
+    int? maxWidth,
+    int? quality,
+  }) async {
     try {
       final dir = await _cacheDirectory();
-      if (dir == null) return bytes;
-      final cacheFile = File(p.join(dir.path, '${_cacheKey(source)}.webp'));
+      if (dir == null) return null;
+      final normalizedWidth = normalizeMaxWidth(maxWidth);
+      final targetQuality = quality ?? LocalPageTranscoder.quality;
+      final cacheFile = File(
+        p.join(
+          dir.path,
+          '${_cacheKey(source, maxWidth: normalizedWidth, quality: targetQuality)}.webp',
+        ),
+      );
       final cached = await _readCache(cacheFile);
       if (cached != null) return cached;
       final existing = _inflight[cacheFile.path];
       if (existing != null) return await existing;
-      final future = _transcodeAndStore(bytes, cacheFile);
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 检查目标页面是否已有有效 WebP 缓存或正在转码，供后台预取快速跳过。
+  static Future<bool> hasCached(
+    String source, {
+    int? maxWidth,
+    int? quality,
+  }) async {
+    try {
+      final dir = await _cacheDirectory();
+      if (dir == null) return false;
+      final normalizedWidth = normalizeMaxWidth(maxWidth);
+      final targetQuality = quality ?? LocalPageTranscoder.quality;
+      final cacheFile = File(
+        p.join(
+          dir.path,
+          '${_cacheKey(source, maxWidth: normalizedWidth, quality: targetQuality)}.webp',
+        ),
+      );
+      if (_inflight.containsKey(cacheFile.path)) return true;
+      if (!await cacheFile.exists()) return false;
+      return await cacheFile.length() > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<Uint8List> optimize(
+    String source,
+    Uint8List bytes, {
+    int? maxWidth,
+    int? quality,
+  }) async {
+    final normalizedWidth = normalizeMaxWidth(maxWidth);
+    final targetQuality = quality ?? LocalPageTranscoder.quality;
+    if (!_shouldTranscode(bytes, maxWidth: normalizedWidth)) return bytes;
+    try {
+      final dir = await _cacheDirectory();
+      if (dir == null) return bytes;
+      final cacheFile = File(
+        p.join(
+          dir.path,
+          '${_cacheKey(source, maxWidth: normalizedWidth, quality: targetQuality)}.webp',
+        ),
+      );
+      final cached = await _readCache(cacheFile);
+      if (cached != null) return cached;
+      final existing = _inflight[cacheFile.path];
+      if (existing != null) return await existing;
+      final future = _transcodeAndStore(
+        bytes,
+        cacheFile,
+        maxWidth: normalizedWidth,
+        quality: targetQuality,
+      );
       _inflight[cacheFile.path] = future;
       try {
         return await future;
@@ -56,9 +135,15 @@ class LocalPageTranscoder {
     }
   }
 
-  static bool _shouldTranscode(Uint8List bytes) {
+  static bool _shouldTranscode(Uint8List bytes, {int? maxWidth}) {
     if (_isPng(bytes)) return bytes.length >= _minPngBytes;
-    if (_isJpeg(bytes)) return bytes.length >= _minNonPngBytes;
+    if (_isJpeg(bytes)) {
+      if (maxWidth != null) return bytes.length >= _minResizeBytes;
+      return bytes.length >= _minNonPngBytes;
+    }
+    if (maxWidth != null && _isWebp(bytes)) {
+      return bytes.length >= _minResizeBytes;
+    }
     return false;
   }
 
@@ -79,6 +164,17 @@ class LocalPageTranscoder {
       bytes[1] == 0xD8 &&
       bytes[2] == 0xFF;
 
+  static bool _isWebp(Uint8List bytes) =>
+      bytes.length >= 12 &&
+      bytes[0] == 0x52 &&
+      bytes[1] == 0x49 &&
+      bytes[2] == 0x46 &&
+      bytes[3] == 0x46 &&
+      bytes[8] == 0x57 &&
+      bytes[9] == 0x45 &&
+      bytes[10] == 0x42 &&
+      bytes[11] == 0x50;
+
   static Future<Directory?> _cacheDirectory() async {
     try {
       final base = await getTemporaryDirectory();
@@ -90,7 +186,11 @@ class LocalPageTranscoder {
     }
   }
 
-  static String _cacheKey(String source) {
+  static String _cacheKey(
+    String source, {
+    int? maxWidth,
+    required int quality,
+  }) {
     var filePath = source;
     final archive = ComicArchiveSource.decode(source);
     if (archive != null) {
@@ -104,8 +204,11 @@ class LocalPageTranscoder {
       final stat = File(filePath).statSync();
       stamp = '${stat.modified.microsecondsSinceEpoch}:${stat.size}';
     } catch (_) {}
+    final widthTag = maxWidth == null ? 'full' : 'w$maxWidth';
     return sha1
-        .convert(utf8.encode('$source|$stamp|q$quality|$_cacheVersion'))
+        .convert(
+          utf8.encode('$source|$stamp|$widthTag|q$quality|$_cacheVersion'),
+        )
         .toString();
   }
 
@@ -127,9 +230,13 @@ class LocalPageTranscoder {
 
   static Future<Uint8List> _transcodeAndStore(
     Uint8List bytes,
-    File cacheFile,
-  ) async {
-    final encoded = await Isolate.run(() => _encodeWebp(bytes));
+    File cacheFile, {
+    int? maxWidth,
+    required int quality,
+  }) async {
+    final encoded = await Isolate.run(
+      () => _encodeWebp(bytes, maxWidth: maxWidth, quality: quality),
+    );
     if (encoded == null || encoded.isEmpty || encoded.length >= bytes.length) {
       return bytes;
     }
@@ -145,7 +252,7 @@ class LocalPageTranscoder {
             '${file.path}.tmp.${DateTime.now().microsecondsSinceEpoch}',
           );
           try {
-            await temp.writeAsBytes(bytes, flush: true);
+            await temp.writeAsBytes(bytes);
             try {
               await temp.rename(file.path);
             } on FileSystemException {
@@ -166,12 +273,17 @@ class LocalPageTranscoder {
 
   static Future<void> _pruneCache(Directory directory, File keep) async {
     try {
-      final entries = <({File file, DateTime modified})>[];
+      final files = <File>[];
       await for (final entity in directory.list(followLinks: false)) {
         if (entity is! File || !entity.path.endsWith('.webp')) continue;
+        files.add(entity);
+      }
+      if (files.length <= maxCacheFiles) return;
+      final entries = <({File file, DateTime modified})>[];
+      for (final file in files) {
         try {
-          final stat = await entity.stat();
-          entries.add((file: entity, modified: stat.modified));
+          final stat = await file.stat();
+          entries.add((file: file, modified: stat.modified));
         } catch (_) {}
       }
       if (entries.length <= maxCacheFiles) return;
@@ -186,16 +298,22 @@ class LocalPageTranscoder {
   }
 }
 
-Uint8List? _encodeWebp(Uint8List bytes) {
+Uint8List? _encodeWebp(
+  Uint8List bytes, {
+  int? maxWidth,
+  int quality = LocalPageTranscoder.quality,
+}) {
   try {
-    final image = img.decodeImage(bytes);
-    if (image == null) return null;
-    return img.encodeWebP(
-      image,
-      lossless: false,
-      quality: LocalPageTranscoder.quality,
-      method: 2,
-    );
+    final decoded = img.decodeImage(bytes);
+    if (decoded == null) return null;
+    final image = (maxWidth != null && decoded.width > maxWidth)
+        ? img.copyResize(
+            decoded,
+            width: maxWidth,
+            interpolation: img.Interpolation.average,
+          )
+        : decoded;
+    return img.encodeWebP(image, lossless: false, quality: quality, method: 2);
   } catch (_) {
     return null;
   }

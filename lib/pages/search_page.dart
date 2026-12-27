@@ -9,8 +9,10 @@ import 'package:go_router/go_router.dart';
 import '../api/api_client.dart';
 import '../l10n/app_localizations.dart';
 import '../models/comic.dart' hide Theme;
+import '../models/user_manager.dart';
 import '../repositories/popular_top_comics_repository.dart';
 import '../routing/app_router.dart';
+import '../sources/builtin/jm_manga_source.dart';
 import '../theme/app_icon_sizes.dart';
 import '../theme/app_icons.dart';
 import '../theme/app_radius.dart';
@@ -19,6 +21,7 @@ import '../utils/adaptive_motion.dart';
 import '../utils/app_logger.dart';
 import '../utils/app_platform.dart';
 import '../utils/network_error.dart';
+import '../utils/personalized_recommender.dart';
 import '../widgets/back_to_top_button.dart';
 import '../widgets/branch_bottom_slack.dart';
 import '../widgets/comic_card_skeleton.dart';
@@ -28,25 +31,28 @@ import '../widgets/load_more_footer.dart';
 import '../widgets/nav_bar_inset.dart';
 import '../widgets/result_scroll_listener.dart';
 import '../widgets/sliver_comic_grid_skeleton.dart';
+import '../widgets/studio_motion.dart';
 import 'home_page.dart' show ComicCard;
 
 part 'search/search_widgets.dart';
 
 const int _recommendationCount = 30;
 
-/// 搜索页：关键词搜索（固定走热辣源），未输入关键词时展示从热门漫画
-/// 前 500 名中随机挑选的推荐漫画，每次打开都会重新随机。
+/// 搜索页：严格按当前漫画源（热辣 / 拷贝 / JMComic）执行搜索与随机推荐。
+/// 未输入关键词时，读取本地收藏标签并在当前源库中按高低人气混排推荐。
 class SearchPage extends StatefulWidget {
   const SearchPage({
     super.key,
     this.api,
     this.recommendationRepository,
     this.random,
+    this.sourceId,
   });
 
   final ApiClient? api;
   final PopularTopComicsRepository? recommendationRepository;
   final Random? random;
+  final String? sourceId;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -54,8 +60,10 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   late final ApiClient _api = widget.api ?? ApiClient();
-  late final PopularTopComicsRepository _recommendationRepository =
-      widget.recommendationRepository ?? PopularTopComicsRepository(api: _api);
+  late final PopularTopComicsRepository? _injectedRecommendationRepository =
+      widget.recommendationRepository;
+  late final String _sourceId =
+      widget.sourceId ?? UserManager().mangaHomeSource;
 
   final _searchController = TextEditingController();
   final _searchFocus = FocusNode();
@@ -63,10 +71,12 @@ class _SearchPageState extends State<SearchPage> {
   late final Random _random = widget.random ?? Random();
 
   List<Comic> _recommendations = [];
+  List<String> _matchedTagNames = const [];
   bool _recommendationsLoading = true;
   bool _recommendationsFailed = false;
   Object? _recommendationsError;
   int _recommendationsEpoch = 0;
+  int _jmPage = 1;
 
   List<Comic> _comics = [];
   bool _searching = false;
@@ -122,6 +132,29 @@ class _SearchPageState extends State<SearchPage> {
     setState(() => _hasSearchText = hasText);
   }
 
+  bool get _isCopySource => _sourceId == 'copy';
+  bool get _isJmSource => _sourceId == JmMangaSource.sourceId;
+
+  String get _sourceDisplayName => switch (_sourceId) {
+    'copy' => '拷贝漫画',
+    JmMangaSource.sourceId => 'JMComic',
+    _ => '热辣漫画',
+  };
+
+  Future<({List<Comic> list, int total})> _searchBySource(
+    String query, {
+    int offset = 0,
+    int jmPage = 1,
+  }) {
+    if (_isJmSource) {
+      return _api.jmManga.search(query, page: jmPage);
+    }
+    if (_isCopySource) {
+      return _api.manga.searchCopyComics(query, offset: offset);
+    }
+    return _api.manga.searchComics(query, offset: offset);
+  }
+
   Future<void> _loadRecommendations({bool forceRefresh = false}) async {
     final epoch = ++_recommendationsEpoch;
     setState(() {
@@ -130,13 +163,30 @@ class _SearchPageState extends State<SearchPage> {
       _recommendationsError = null;
     });
     try {
-      final pool = forceRefresh
-          ? await _recommendationRepository.forceRefreshApi()
-          : await _recommendationRepository.load();
+      final injectedRepo = _injectedRecommendationRepository;
+      if (injectedRepo != null) {
+        final pool = forceRefresh
+            ? await injectedRepo.forceRefreshApi()
+            : await injectedRepo.load();
+        if (!mounted || epoch != _recommendationsEpoch) return;
+        final shuffled = List<Comic>.of(pool)..shuffle(_random);
+        setState(() {
+          _recommendations = shuffled.take(_recommendationCount).toList();
+          _matchedTagNames = const [];
+          _recommendationsLoading = false;
+        });
+        return;
+      }
+      final rec = await PersonalizedRecommender.recommendComics(
+        sourceId: _sourceId,
+        api: _api,
+        random: _random,
+        forceRefresh: forceRefresh,
+      );
       if (!mounted || epoch != _recommendationsEpoch) return;
-      final shuffled = List<Comic>.of(pool)..shuffle(_random);
       setState(() {
-        _recommendations = shuffled.take(_recommendationCount).toList();
+        _recommendations = rec.items;
+        _matchedTagNames = rec.matchedTagNames;
         _recommendationsLoading = false;
       });
     } catch (error, stack) {
@@ -168,13 +218,14 @@ class _SearchPageState extends State<SearchPage> {
       _searchQuery = keyword;
       _comics = [];
       _offset = 0;
+      _jmPage = 1;
       _total = 0;
       _canScrollUp = false;
     });
     _resetScroll();
 
     try {
-      final result = await _api.manga.searchComics(keyword);
+      final result = await _searchBySource(keyword);
       if (!_isCurrentResult(epoch)) return;
       setState(() {
         _comics = List.of(result.list);
@@ -213,12 +264,18 @@ class _SearchPageState extends State<SearchPage> {
       _loadMoreFailed = false;
       _loadMoreError = null;
     });
+    final nextJmPage = _jmPage + 1;
     try {
-      final result = await _api.manga.searchComics(query, offset: offset);
+      final result = await _searchBySource(
+        query,
+        offset: offset,
+        jmPage: nextJmPage,
+      );
       if (!_isCurrentResult(epoch)) return;
       setState(() {
         _comics.addAll(result.list);
         _offset = offset + result.list.length;
+        if (_isJmSource) _jmPage = nextJmPage;
         _total = result.total;
         // 服务端 total 可能滞后，空分页必须停止后续请求。
         _hasMore = result.list.isNotEmpty && _offset < _total;
@@ -323,6 +380,11 @@ class _SearchPageState extends State<SearchPage> {
   Widget _buildRecommendationsSection(AppLocalizations l10n, double hp) {
     final cs = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
+    final subtitle = _injectedRecommendationRepository != null
+        ? l10n.randomRecommendSubtitle
+        : _matchedTagNames.isNotEmpty
+        ? '$_sourceDisplayName · 收藏标签「${_matchedTagNames.join(' · ')}」高低人气混排'
+        : '$_sourceDisplayName · 高低人气混排推荐';
     return SliverToBoxAdapter(
       child: Padding(
         padding: EdgeInsets.fromLTRB(hp, AppSpacing.sm, hp, AppSpacing.sm),
@@ -341,11 +403,22 @@ class _SearchPageState extends State<SearchPage> {
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
-                l10n.randomRecommendSubtitle,
+                subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
               ),
+            ),
+            TextButton.icon(
+              onPressed: _recommendationsLoading
+                  ? null
+                  : () => unawaited(_loadRecommendations(forceRefresh: true)),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              icon: const Icon(Icons.shuffle_rounded, size: 16),
+              label: const Text('换一批'),
             ),
           ],
         ),
@@ -384,12 +457,6 @@ class _SearchPageState extends State<SearchPage> {
                     l10n.searchTabLabel,
                     style: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800),
                   ),
-                  const Spacer(),
-                  if (desktop)
-                    Text(
-                      l10n.searchKeyboardHint,
-                      style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-                    ),
                 ],
               ),
             ),
@@ -445,7 +512,9 @@ class _SearchPageState extends State<SearchPage> {
                           child: SearchBar(
                             controller: _searchController,
                             focusNode: _searchFocus,
-                            hintText: l10n.searchHint(l10n.comicLabel),
+                            hintText: _isJmSource
+                                ? '搜索 JMComic 或输入车号（如 422866）'
+                                : l10n.searchHint(l10n.comicLabel),
                             leading: Padding(
                               padding: const EdgeInsets.only(
                                 left: AppSpacing.sm,
@@ -703,7 +772,11 @@ class _SearchPageState extends State<SearchPage> {
         },
         child: FocusTraversalGroup(
           policy: ReadingOrderTraversalPolicy(),
-          child: Scaffold(body: SafeArea(bottom: false, child: body)),
+          child: Scaffold(
+            body: StudioAmbientBackdrop(
+              child: SafeArea(bottom: false, child: body),
+            ),
+          ),
         ),
       ),
     );

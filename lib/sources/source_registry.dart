@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import 'builtin/copy_manga_source.dart';
 import 'builtin/hot_manga_source.dart';
+import 'builtin/jm_manga_source.dart';
 import 'manga_source.dart';
 
 /// 漫画源注册表：内置源在启动时注册，自定义源可在运行时动态注册。
@@ -14,15 +15,20 @@ class SourceRegistry extends ChangeNotifier {
     }
   }
 
-  /// 应用级默认注册表：内置热辣与拷贝，自定义源后续通过 [register] 加入。
+  /// 应用级默认注册表：内置热辣、拷贝与 JMComic，自定义源后续通过 [register] 加入。
   static final SourceRegistry instance = SourceRegistry(
-    initialSources: const <MangaSource>[HotMangaSource(), CopyMangaSource()],
+    initialSources: const <MangaSource>[
+      HotMangaSource(),
+      CopyMangaSource(),
+      JmMangaSource(),
+    ],
   );
 
   static final RegExp _validId = RegExp(r'^[a-z0-9][a-z0-9_-]{0,48}$');
   static const Set<String> builtInIds = <String>{
     HotMangaSource.sourceId,
     CopyMangaSource.sourceId,
+    JmMangaSource.sourceId,
   };
 
   final Map<String, MangaSource> _sources = <String, MangaSource>{};

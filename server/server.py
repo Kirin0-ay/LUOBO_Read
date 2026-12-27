@@ -4,20 +4,24 @@
 写磁盘缓存（与本地阅读器共用），再把超分后的 webp 返回给页面替换显示。
 
 用法:
-    python server.py [--port 8765]
+    python server.py [--port 18765]
 
 接口:
     GET /health                          服务状态 JSON
     GET /upscale?url=<图片URL>           超分并返回 webp 图片
     GET /upscale?url=<图片URL>&prefetch=1 仅后台预取（立即返回 202）
     POST /upscale                        请求体为原始图片字节，返回 webp
+    GET /sync                            获取已保存的设备收藏与浏览记录快照
+    POST /sync                           合并并保存设备收藏与浏览记录，返回合并结果
     GET /test                            简单测试页
 """
 
 import argparse
+import ctypes
 import hashlib
 import heapq
 import io
+import ipaddress
 import json
 import os
 import re
@@ -36,11 +40,12 @@ from PIL import Image
 
 import reader
 
-DEFAULT_PORT = 8765
+DEFAULT_PORT = 18765
 MAX_DOWNLOAD_BYTES = 150 * 1024 * 1024
 MAX_INPUT_PIXELS = 200_000_000
 URL_CACHE_LIMIT = 48
 CACHE_MAX_FILES = 100
+IDLE_UNLOAD_SECONDS = 600
 MAX_PREFETCH_ATTEMPTS = 2
 PREFETCH_DOWNLOAD_TIMEOUT = 10
 
@@ -192,15 +197,18 @@ def cache_dir() -> str:
 
 
 def prune_cache(cdir: str, max_files: int = CACHE_MAX_FILES) -> int:
-    """按修改时间保留最新的 max_files 张缓存图（webp 与原图 raw 各自上限）。"""
+    """按修改时间保留最新的 max_files 张缓存图（超分图 .webp/.jpg 合并计上限，原图 raw 单独上限）。"""
     removed = 0
-    for sub, suffix in ((cdir, ".webp"), (os.path.join(cdir, "raw"), ".img")):
+    for sub, suffixes in (
+        (cdir, (".webp", ".jpg")),
+        (os.path.join(cdir, "raw"), (".img",)),
+    ):
         if not os.path.isdir(sub):
             continue
         entries = []
         try:
             for name in os.listdir(sub):
-                if not name.endswith(suffix):
+                if not name.endswith(suffixes):
                     continue
                 path = os.path.join(sub, name)
                 try:
@@ -214,6 +222,8 @@ def prune_cache(cdir: str, max_files: int = CACHE_MAX_FILES) -> int:
             try:
                 os.remove(path)
                 removed += 1
+                if sub == cdir:
+                    _evict_url_cache_file(cdir, path)
             except OSError:
                 pass
     return removed
@@ -312,6 +322,7 @@ class _PriorityGate:
 
 
 _CDN_GATE = _PriorityGate()
+_RANGE_POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="range-dl")
 
 
 def _download_single(url: str, headers: dict, proxy: str | None, timeout: int = 30) -> bytes:
@@ -373,8 +384,8 @@ def _download_ranged(
                     raise RuntimeError("range short")
                 return part
 
-            with ThreadPoolExecutor(max_workers=len(ranges)) as pool:
-                tail = list(pool.map(fetch_part, ranges))
+            futures = [_RANGE_POOL.submit(fetch_part, rng) for rng in ranges]
+            tail = [f.result() for f in futures]
             data = first + b"".join(tail)
             if len(data) != total:
                 raise RuntimeError("range mismatch")
@@ -470,38 +481,173 @@ def decode_image(data: bytes) -> Image.Image:
 
 
 
+OUTPUT_FORMAT_JPEG = "jpeg"
+OUTPUT_FORMAT_WEBP = "webp"
+_TAILSCALE_V4_NET = ipaddress.ip_network("100.64.0.0/10")
+_RFC1918_NETS = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+)
+
+
+def _is_lan_or_loopback_ip(ip_str: str | None) -> bool:
+    if not ip_str:
+        return False
+    try:
+        addr = ipaddress.ip_address(ip_str.strip())
+    except ValueError:
+        return False
+    if isinstance(addr, ipaddress.IPv6Address) and addr.ipv4_mapped is not None:
+        addr = addr.ipv4_mapped
+    if addr.is_loopback:
+        return True
+    if isinstance(addr, ipaddress.IPv4Address):
+        if addr in _TAILSCALE_V4_NET:
+            return False
+        return any(addr in net for net in _RFC1918_NETS)
+    return bool(addr.is_link_local)
+
+
+def _resolve_output_format(raw: str | None, client_ip: str | None = None) -> str:
+    val = (raw or "").strip().lower()
+    if val in ("jpg", "jpeg"):
+        return OUTPUT_FORMAT_JPEG
+    if val == "webp":
+        return OUTPUT_FORMAT_WEBP
+    return OUTPUT_FORMAT_JPEG if _is_lan_or_loopback_ip(client_ip) else OUTPUT_FORMAT_WEBP
+
+
+def _format_ext(fmt: str) -> str:
+    return ".jpg" if fmt == OUTPUT_FORMAT_JPEG else ".webp"
+
+
+def _format_content_type(fmt: str) -> str:
+    return "image/jpeg" if fmt == OUTPUT_FORMAT_JPEG else "image/webp"
+
+
+def _encode_upscaled_image(img: Image.Image, fmt: str) -> bytes:
+    buf = io.BytesIO()
+    if fmt == OUTPUT_FORMAT_JPEG:
+        target = img if img.mode in ("L", "RGB") else img.convert("RGB")
+        target.save(buf, "JPEG", quality=92, optimize=False)
+    else:
+        img.save(buf, "WEBP", quality=88, method=0)
+    return buf.getvalue()
+
+
+_URL_CACHE_INDEX_LOCK = threading.Lock()
+_URL_CACHE_INDEX_DIR: str | None = None
+_URL_CACHE_INDEX: dict[tuple[str, str], str] = {}
+
+
 def _url_cache_key(url: str) -> str:
     return "u" + hashlib.sha1(url.encode("utf-8")).hexdigest()
 
 
-def _find_url_cache_file(cache_dir: str, url: str) -> str | None:
-    prefix = _url_cache_key(url) + "_"
-    found = None
-    try:
-        for name in os.listdir(cache_dir):
-            if name.startswith(prefix) and name.endswith(".webp"):
-                candidate = os.path.join(cache_dir, name)
-                if found is None or os.path.getmtime(candidate) > os.path.getmtime(found):
-                    found = candidate
-    except OSError:
+def _extract_url_cache_key(filename: str) -> tuple[str, str] | None:
+    if not filename.startswith("u"):
         return None
-    return found
+    if filename.endswith(".webp"):
+        fmt = OUTPUT_FORMAT_WEBP
+    elif filename.endswith(".jpg"):
+        fmt = OUTPUT_FORMAT_JPEG
+    else:
+        return None
+    sep = filename.find("_")
+    if sep <= 1:
+        return None
+    return (filename[:sep], fmt)
+
+
+def _ensure_url_cache_index(cdir: str) -> None:
+    global _URL_CACHE_INDEX_DIR
+    with _URL_CACHE_INDEX_LOCK:
+        if _URL_CACHE_INDEX_DIR == cdir:
+            return
+        best: dict[tuple[str, str], tuple[float, str]] = {}
+        try:
+            for name in os.listdir(cdir):
+                key = _extract_url_cache_key(name)
+                if not key:
+                    continue
+                candidate = os.path.join(cdir, name)
+                try:
+                    mtime = os.path.getmtime(candidate)
+                except OSError:
+                    continue
+                prev = best.get(key)
+                if prev is None or mtime > prev[0]:
+                    best[key] = (mtime, candidate)
+        except OSError:
+            pass
+        _URL_CACHE_INDEX.clear()
+        for key, (_mtime, path) in best.items():
+            _URL_CACHE_INDEX[key] = path
+        _URL_CACHE_INDEX_DIR = cdir
+
+
+def _record_url_cache_file(cdir: str, cache_file: str) -> None:
+    key = _extract_url_cache_key(os.path.basename(cache_file))
+    if not key:
+        return
+    with _URL_CACHE_INDEX_LOCK:
+        if _URL_CACHE_INDEX_DIR == cdir:
+            _URL_CACHE_INDEX[key] = cache_file
+
+
+def _evict_url_cache_file(cdir: str, cache_file: str) -> None:
+    key = _extract_url_cache_key(os.path.basename(cache_file))
+    if not key:
+        return
+    with _URL_CACHE_INDEX_LOCK:
+        if _URL_CACHE_INDEX_DIR == cdir and _URL_CACHE_INDEX.get(key) == cache_file:
+            _URL_CACHE_INDEX.pop(key, None)
+
+
+def _find_url_cache_file(cdir: str, url: str, fmt: str = OUTPUT_FORMAT_WEBP) -> str | None:
+    _ensure_url_cache_index(cdir)
+    url_key = _url_cache_key(url)
+    # 请求 jpeg 但未命中时，直接复用旧版同页 .webp 缓存，避免冷重算。
+    fmts = (fmt, OUTPUT_FORMAT_WEBP) if fmt == OUTPUT_FORMAT_JPEG else (fmt,)
+    for candidate_fmt in fmts:
+        key = (url_key, candidate_fmt)
+        with _URL_CACHE_INDEX_LOCK:
+            candidate = _URL_CACHE_INDEX.get(key)
+        if candidate and os.path.isfile(candidate):
+            return candidate
+        if candidate:
+            with _URL_CACHE_INDEX_LOCK:
+                if _URL_CACHE_INDEX.get(key) == candidate:
+                    _URL_CACHE_INDEX.pop(key, None)
+    return None
 
 
 class Job:
     __slots__ = (
         "key", "image", "model_path", "gray", "priority", "cache_file",
-        "event", "cancel_event", "result", "info", "error", "done",
-        "prefetch_url", "dropped",
+        "output_format", "event", "cancel_event", "result", "info", "error",
+        "done", "prefetch_url", "dropped",
     )
 
-    def __init__(self, key, image, model_path, gray, priority, cache_file, prefetch_url=None):
+    def __init__(
+        self,
+        key,
+        image,
+        model_path,
+        gray,
+        priority,
+        cache_file,
+        prefetch_url=None,
+        output_format: str = OUTPUT_FORMAT_WEBP,
+    ):
         self.key = key
         self.image = image
         self.model_path = model_path
         self.gray = gray
         self.priority = priority
         self.cache_file = cache_file
+        self.output_format = output_format
         self.event = threading.Event()
         self.cancel_event = threading.Event()
         self.result = None
@@ -527,22 +673,37 @@ class UpscaleService:
         self._warmup_paths = warmup_paths or []
         self.prefetch_cond = threading.Condition()
         self._prefetch_targets: list[str] = []
+        self._prefetch_format: str = OUTPUT_FORMAT_JPEG
         self._prefetch_done: set[str] = set()
         self._prefetch_failed: dict[str, int] = {}
         self._prefetch_retry_after: dict[str, float] = {}
+        self._prune_lock = threading.Lock()
+        self._writes_since_prune = 0
+        self._prune_running = False
+        self._last_activity = time.monotonic()
+        self._encode_pool = ThreadPoolExecutor(
+            max_workers=2, thread_name_prefix="upscale_encode"
+        )
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
         self.prefetch_thread = threading.Thread(target=self._prefetch_run, daemon=True)
         self.prefetch_thread.start()
 
-    def set_prefetch_batch(self, urls: list[str]) -> dict:
+    def set_prefetch_batch(
+        self, urls: list[str], output_format: str = OUTPUT_FORMAT_WEBP
+    ) -> dict:
         """客户端发来的是当前预取快照：保留仍在窗口内的进度，删除过期项，
         正在进行的下载只要 URL 仍在窗口内就不会被丢弃。"""
         incoming = list(dict.fromkeys(urls))[:8]
         wanted = set(incoming)
         with self.prefetch_cond:
+            fmt_changed = self._prefetch_format != output_format
+            self._prefetch_format = output_format
             self._prefetch_targets = incoming
-            self._prefetch_done = {u for u in self._prefetch_done if u in wanted}
+            if fmt_changed:
+                self._prefetch_done.clear()
+            else:
+                self._prefetch_done = {u for u in self._prefetch_done if u in wanted}
             self._prefetch_failed = {
                 u: c for u, c in self._prefetch_failed.items() if u in wanted
             }
@@ -629,8 +790,9 @@ class UpscaleService:
                             else max(0.05, min(5.0, next_ready - time.time()))
                         )
                         self.prefetch_cond.wait(timeout=wait_s)
+                prefetch_fmt = self._prefetch_format
             try:
-                if _find_url_cache_file(self.cache_dir, url) is not None:
+                if _find_url_cache_file(self.cache_dir, url, prefetch_fmt) is not None:
                     with self.prefetch_cond:
                         if url in self._prefetch_targets:
                             self._prefetch_done.add(url)
@@ -641,6 +803,7 @@ class UpscaleService:
                 with self.prefetch_cond:
                     if url not in self._prefetch_targets:
                         continue
+                    prefetch_fmt = self._prefetch_format
                 img = decode_image(data)
                 self.process(
                     data,
@@ -649,6 +812,7 @@ class UpscaleService:
                     wait=False,
                     cache_key=_url_cache_key(url),
                     prefetch_url=url,
+                    output_format=prefetch_fmt,
                 )
                 with self.prefetch_cond:
                     if url in self._prefetch_targets:
@@ -681,12 +845,30 @@ class UpscaleService:
         self.seq += 1
         return self.seq
 
-    def submit(self, key, image, model_path, gray, priority, cache_file,
-               prefetch_url: str | None = None) -> Job:
+    def submit(
+        self,
+        key,
+        image,
+        model_path,
+        gray,
+        priority,
+        cache_file,
+        prefetch_url: str | None = None,
+        output_format: str = OUTPUT_FORMAT_WEBP,
+    ) -> Job:
         with self.cond:
             job = self.pending.get(key)
             if job is None:
-                job = Job(key, image, model_path, gray, priority, cache_file, prefetch_url)
+                job = Job(
+                    key,
+                    image,
+                    model_path,
+                    gray,
+                    priority,
+                    cache_file,
+                    prefetch_url,
+                    output_format=output_format,
+                )
                 self.pending[key] = job
                 heapq.heappush(self.heap, (priority, self._next_seq(), job))
                 if priority == 0 and self.current is not None and self.current.priority > 0:
@@ -694,30 +876,71 @@ class UpscaleService:
                 self.cond.notify_all()
             return job
 
-    def process(self, data: bytes, img: Image.Image, priority: int = 0, wait: bool = True,
-                cache_key: str | None = None, prefetch_url: str | None = None) -> dict:
+    def process(
+        self,
+        data: bytes,
+        img: Image.Image,
+        priority: int = 0,
+        wait: bool = True,
+        cache_key: str | None = None,
+        prefetch_url: str | None = None,
+        output_format: str = OUTPUT_FORMAT_WEBP,
+    ) -> dict:
         is_gray = reader.looks_grayscale(img)
         model_path = reader.pick_model(self.models, is_gray, img.size[1])
         if not model_path:
-            return {"status": "nomodel", "data": data if wait else None, "model": None, "gray": is_gray}
+            return {
+                "status": "nomodel",
+                "data": data if wait else None,
+                "model": None,
+                "gray": is_gray,
+                "format": output_format,
+            }
         base_key = cache_key or hashlib.sha1(data).hexdigest()
-        key = base_key + "_" + os.path.basename(model_path)
-        cache_file = os.path.join(self.cache_dir, key + ".webp")
+        ext = _format_ext(output_format)
+        model_base = os.path.basename(model_path)
+        key = f"{base_key}_{model_base}_{output_format}"
+        cache_file = os.path.join(self.cache_dir, f"{base_key}_{model_base}{ext}")
+        cache_candidates = [(cache_file, output_format)]
+        if output_format == OUTPUT_FORMAT_JPEG:
+            legacy_webp = os.path.join(self.cache_dir, f"{base_key}_{model_base}.webp")
+            cache_candidates.append((legacy_webp, OUTPUT_FORMAT_WEBP))
 
-        if os.path.isfile(cache_file):
+        for cand_path, cand_fmt in cache_candidates:
+            if not os.path.isfile(cand_path):
+                continue
             try:
-                with open(cache_file, "rb") as f:
+                with open(cand_path, "rb") as f:
                     cached = f.read()
                 if cached:
-                    return {"status": "cached", "data": cached, "model": model_path, "gray": is_gray}
+                    return {
+                        "status": "cached",
+                        "data": cached,
+                        "model": model_path,
+                        "gray": is_gray,
+                        "format": cand_fmt,
+                    }
             except OSError:
                 pass
 
         job = self.submit(
-            key, img, model_path, is_gray, priority, cache_file, prefetch_url
+            key,
+            img,
+            model_path,
+            is_gray,
+            priority,
+            cache_file,
+            prefetch_url,
+            output_format=output_format,
         )
         if not wait:
-            return {"status": "prefetch", "data": None, "model": model_path, "gray": is_gray}
+            return {
+                "status": "prefetch",
+                "data": None,
+                "model": model_path,
+                "gray": is_gray,
+                "format": output_format,
+            }
         if not job.event.wait(timeout=300):
             raise TimeoutError("超分超时")
         if job.error is not None:
@@ -730,7 +953,63 @@ class UpscaleService:
             "model": model_path,
             "gray": is_gray,
             "info": job.info,
+            "format": output_format,
         }
+
+    def cancel_all(self) -> dict:
+        with self.prefetch_cond:
+            self._prefetch_targets = []
+            self._prefetch_done.clear()
+            self._prefetch_failed.clear()
+            self._prefetch_retry_after.clear()
+            self.prefetch_cond.notify_all()
+
+        cancelled_current = False
+        cancelled_queued = 0
+        with self.cond:
+            if self.current is not None:
+                self.current.dropped = True
+                self.current.cancel_event.set()
+                cancelled_current = True
+            for _pri, _seq, job in self.heap:
+                if job.done:
+                    continue
+                job.dropped = True
+                job.cancel_event.set()
+                job.done = True
+                if self.pending.get(job.key) is job:
+                    self.pending.pop(job.key, None)
+                job.event.set()
+                cancelled_queued += 1
+            self.heap.clear()
+            self.cond.notify_all()
+        return {
+            "status": "cancelled",
+            "cancelled_current": cancelled_current,
+            "cancelled_queued": cancelled_queued,
+        }
+
+    def _finish_encode(self, job: Job, result_img: Image.Image, info) -> None:
+        try:
+            if not job.dropped:
+                result = _encode_upscaled_image(result_img, job.output_format)
+                tmp = f"{job.cache_file}.{threading.get_ident()}.tmp"
+                with open(tmp, "wb") as f:
+                    f.write(result)
+                os.replace(tmp, job.cache_file)
+                _record_url_cache_file(self.cache_dir, job.cache_file)
+                self._schedule_prune()
+                job.result = result
+                job.info = info
+        except Exception as ex:  # noqa: BLE001
+            job.error = ex
+        finally:
+            with self.cond:
+                job.done = True
+                if self.pending.get(job.key) is job:
+                    self.pending.pop(job.key, None)
+                job.event.set()
+                self.cond.notify_all()
 
     def _run(self):
         for path in self._warmup_paths:
@@ -740,38 +1019,58 @@ class UpscaleService:
             except Exception as ex:  # noqa: BLE001
                 log("预热模型失败", path, ex)
         while True:
+            should_unload = False
+            job = None
             with self.cond:
                 while not self.heap:
-                    self.cond.wait()
-                _pri, _seq, job = heapq.heappop(self.heap)
-                if self.pending.get(job.key) is not job or job.done:
-                    continue
-                self.current = job
+                    if self.engine.models:
+                        remaining = IDLE_UNLOAD_SECONDS - (
+                            time.monotonic() - self._last_activity
+                        )
+                        if remaining <= 0:
+                            should_unload = True
+                            break
+                        self.cond.wait(timeout=remaining)
+                    else:
+                        self.cond.wait()
+                if not should_unload:
+                    _pri, _seq, job = heapq.heappop(self.heap)
+                    if self.pending.get(job.key) is not job or job.done:
+                        continue
+                    self.current = job
+                    self._last_activity = time.monotonic()
+
+            if should_unload:
+                released = self.engine.release_all_models()
+                if released > 0:
+                    log(
+                        f"空闲超过 {IDLE_UNLOAD_SECONDS // 60} 分钟，已释放 {released} 个常驻模型以回收内存"
+                    )
+                continue
 
             cancelled = False
+            result_img = None
+            info = None
             try:
-                job.cancel_event.clear()
-                result_img, info = self.engine.upscale(
-                    job.model_path, job.image, job.cancel_event, gray=job.gray
-                )
-                if result_img is None:
+                if job.dropped:
                     cancelled = True
                 else:
-                    buf = io.BytesIO()
-                    result_img.save(buf, "WEBP", quality=88, method=0)
-                    result = buf.getvalue()
-                    tmp = job.cache_file + ".tmp"
-                    with open(tmp, "wb") as f:
-                        f.write(result)
-                    os.replace(tmp, job.cache_file)
-                    try:
-                        prune_cache(self.cache_dir)
-                    except Exception:
-                        pass
-                    job.result = result
-                    job.info = info
+                    job.cancel_event.clear()
+                    result_img, info = self.engine.upscale(
+                        job.model_path, job.image, job.cancel_event, gray=job.gray
+                    )
+                    self._last_activity = time.monotonic()
+                    if result_img is None or job.dropped:
+                        cancelled = True
             except Exception as ex:  # noqa: BLE001
                 job.error = ex
+
+            if not cancelled and job.error is None and result_img is not None:
+                with self.cond:
+                    self.current = None
+                    self.cond.notify_all()
+                self._encode_pool.submit(self._finish_encode, job, result_img, info)
+                continue
 
             with self.cond:
                 self.current = None
@@ -783,6 +1082,25 @@ class UpscaleService:
                         self.pending.pop(job.key, None)
                     job.event.set()
                 self.cond.notify_all()
+
+    def _schedule_prune(self):
+        with self._prune_lock:
+            self._writes_since_prune += 1
+            if self._prune_running or self._writes_since_prune < 10:
+                return
+            self._writes_since_prune = 0
+            self._prune_running = True
+
+        def _worker():
+            try:
+                prune_cache(self.cache_dir)
+            except Exception:
+                pass
+            finally:
+                with self._prune_lock:
+                    self._prune_running = False
+
+        threading.Thread(target=_worker, daemon=True).start()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -834,6 +1152,13 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/health":
             self._send_json(200, self.server.health())
             return
+        if path == "/sync":
+            self._send_bytes(
+                200,
+                self.server.sync_store.snapshot_json_bytes(),
+                "application/json; charset=utf-8",
+            )
+            return
         if path == "/test":
             self._send_bytes(200, TEST_PAGE.encode("utf-8"), "text/html; charset=utf-8")
             return
@@ -844,7 +1169,11 @@ class Handler(BaseHTTPRequestHandler):
                 return
             prefetch = (params.get("prefetch") or ["0"])[0] == "1"
             low_priority = (params.get("priority") or ["0"])[0] == "1"
-            self._handle_upscale_url(url, prefetch, low_priority=low_priority)
+            client_ip = self.client_address[0] if self.client_address else None
+            output_format = _resolve_output_format((params.get("fmt") or [None])[0], client_ip)
+            self._handle_upscale_url(
+                url, prefetch, low_priority=low_priority, output_format=output_format
+            )
             return
         self._send_json(404, {"error": "not found"})
 
@@ -854,6 +1183,18 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             length = 0
+        if parsed.path == "/cancel":
+            if 0 < length <= 65536:
+                try:
+                    self.rfile.read(length)
+                except (ConnectionError, OSError):
+                    pass
+            stats = self.server.service.cancel_all()
+            log(
+                f"取消超分任务 current={stats['cancelled_current']} queued={stats['cancelled_queued']}"
+            )
+            self._send_json(200, stats)
+            return
         if parsed.path == "/prefetch":
             if length <= 0 or length > 65536:
                 self._send_json(400, {"error": "请求体无效"})
@@ -868,10 +1209,37 @@ class Handler(BaseHTTPRequestHandler):
                 self._send_json(400, {"error": "缺少 urls 列表"})
                 return
             clean = [str(u) for u in raw_urls if isinstance(u, str) and host_allowed(str(u))][:8]
-            stats = self.server.service.set_prefetch_batch(clean)
+            client_ip = self.client_address[0] if self.client_address else None
+            raw_fmt = payload.get("format") if isinstance(payload, dict) else None
+            output_format = _resolve_output_format(
+                str(raw_fmt) if isinstance(raw_fmt, str) else None, client_ip
+            )
+            stats = self.server.service.set_prefetch_batch(clean, output_format=output_format)
             self._send_json(
                 202,
                 {"status": "queued", "count": len(clean), "prefetch": stats},
+            )
+            return
+        if parsed.path == "/sync":
+            if length <= 0 or length > 8 * 1024 * 1024:
+                self._send_json(400, {"error": "同步请求体大小无效"})
+                return
+            body = self.rfile.read(length)
+            try:
+                payload = json.loads(body.decode("utf-8"))
+            except Exception:
+                self._send_json(400, {"error": "invalid_json"})
+                return
+            if not isinstance(payload, dict):
+                self._send_json(400, {"error": "invalid_state"})
+                return
+            merged = self.server.sync_store.merge(payload)
+            self._send_json(200, merged)
+            log(
+                f"同步(POST) 漫画收藏={len(merged.get('comicFavorites', []))} "
+                f"小说收藏={len(merged.get('novelFavorites', []))} "
+                f"漫画记录={len(merged.get('comicHistory', []))} "
+                f"小说记录={len(merged.get('novelHistory', []))}"
             )
             return
         if parsed.path != "/upscale":
@@ -883,25 +1251,24 @@ class Handler(BaseHTTPRequestHandler):
         data = self.rfile.read(length)
         params = urllib.parse.parse_qs(parsed.query)
         low_priority = (params.get("priority") or ["0"])[0] == "1"
-        self._handle_bytes(data, priority=1 if low_priority else 0)
+        client_ip = self.client_address[0] if self.client_address else None
+        output_format = _resolve_output_format((params.get("fmt") or [None])[0], client_ip)
+        self._handle_bytes(data, priority=1 if low_priority else 0, output_format=output_format)
 
-    def _handle_upscale_url(self, url: str, prefetch: bool, low_priority: bool = False):
+    def _handle_upscale_url(
+        self,
+        url: str,
+        prefetch: bool,
+        low_priority: bool = False,
+        output_format: str = OUTPUT_FORMAT_WEBP,
+    ):
         started = time.time()
         service = self.server.service
         url_hash = hashlib.sha1(url.encode("utf-8")).hexdigest()
         url_prefix = f"u{url_hash}_"
         url_key = f"u{url_hash}"
-
-        # URL 维度缓存：命中时连原图都不再下载，直接返回超分结果。
-        cached_path = None
-        try:
-            for name in os.listdir(service.cache_dir):
-                if name.startswith(url_prefix) and name.endswith(".webp"):
-                    candidate = os.path.join(service.cache_dir, name)
-                    if cached_path is None or os.path.getmtime(candidate) > os.path.getmtime(cached_path):
-                        cached_path = candidate
-        except OSError:
-            cached_path = None
+        # URL 维度缓存（O(1) 内存索引）：命中时连原图都不再下载，直接返回超分结果。
+        cached_path = _find_url_cache_file(service.cache_dir, url, output_format)
         if cached_path and os.path.isfile(cached_path):
             try:
                 with open(cached_path, "rb") as f:
@@ -911,17 +1278,24 @@ class Handler(BaseHTTPRequestHandler):
                         os.utime(cached_path, None)
                     except OSError:
                         pass
-                    model_name = os.path.basename(cached_path)[len(url_prefix):-len(".webp")]
+                    actual_fmt = (
+                        OUTPUT_FORMAT_WEBP
+                        if cached_path.lower().endswith(".webp")
+                        else OUTPUT_FORMAT_JPEG
+                    )
+                    actual_ext = _format_ext(actual_fmt)
+                    model_name = os.path.basename(cached_path)[len(url_prefix):-len(actual_ext)]
                     elapsed_ms = int((time.time() - started) * 1000)
                     if prefetch:
-                        self._send_json(202, {"status": "cached", "model": model_name})
+                        self._send_json(202, {"status": "cached", "model": model_name, "format": actual_fmt})
                         return
-                    self._send_bytes(200, cached_bytes, "image/webp", {
+                    self._send_bytes(200, cached_bytes, _format_content_type(actual_fmt), {
                         "X-Upscale-Status": "cached",
                         "X-Upscale-Model": model_name,
+                        "X-Upscale-Format": actual_fmt,
                         "X-Upscale-Ms": elapsed_ms,
                     })
-                    log(f"超分 cached {model_name} ({elapsed_ms}ms) {url.rsplit('/', 1)[-1]}")
+                    log(f"超分 cached {actual_fmt} {model_name} ({elapsed_ms}ms) {url.rsplit('/', 1)[-1]}")
                     return
             except OSError:
                 pass
@@ -948,6 +1322,7 @@ class Handler(BaseHTTPRequestHandler):
                 priority=1 if (prefetch or low_priority) else 0,
                 wait=not prefetch,
                 cache_key=url_key,
+                output_format=output_format,
             )
         except Exception as ex:  # noqa: BLE001
             log("超分失败", url, ex)
@@ -956,29 +1331,33 @@ class Handler(BaseHTTPRequestHandler):
 
         elapsed_ms = int((time.time() - started) * 1000)
         model_name = os.path.basename(res["model"]) if res.get("model") else ""
+        actual_fmt = res.get("format") or output_format
         if prefetch:
-            self._send_json(202, {"status": res["status"], "model": model_name})
-            log(f"预取 {res['status']} {img.size} -> {model_name} ({elapsed_ms}ms) {url.rsplit('/', 1)[-1]}")
+            self._send_json(202, {"status": res["status"], "model": model_name, "format": actual_fmt})
+            log(f"预取 {res['status']} {actual_fmt} {img.size} -> {model_name} ({elapsed_ms}ms) {url.rsplit('/', 1)[-1]}")
             return
 
         payload = res["data"]
         if res["status"] == "nomodel":
             content_type = self._guess_type(data)
         else:
-            content_type = "image/webp"
+            content_type = _format_content_type(actual_fmt)
         extra = {
             "X-Upscale-Status": res["status"],
             "X-Upscale-Model": model_name,
             "X-Upscale-Gray": "1" if res.get("gray") else "0",
+            "X-Upscale-Format": actual_fmt,
             "X-Upscale-Ms": elapsed_ms,
         }
         self._send_bytes(200, payload, content_type, extra)
         log(
-            f"超分 {res['status']} {img.size} {'黑白' if res.get('gray') else '彩色'} "
+            f"超分 {res['status']} {actual_fmt} {img.size} {'黑白' if res.get('gray') else '彩色'} "
             f"-> {model_name or '无模型'} ({elapsed_ms}ms) {url.rsplit('/', 1)[-1]}"
         )
 
-    def _handle_bytes(self, data: bytes, priority: int = 0):
+    def _handle_bytes(
+        self, data: bytes, priority: int = 0, output_format: str = OUTPUT_FORMAT_WEBP
+    ):
         started = time.time()
         try:
             img = decode_image(data)
@@ -986,26 +1365,30 @@ class Handler(BaseHTTPRequestHandler):
             self._send_json(422, {"error": f"解码图片失败: {ex}"})
             return
         try:
-            res = self.server.service.process(data, img, priority=priority, wait=True)
+            res = self.server.service.process(
+                data, img, priority=priority, wait=True, output_format=output_format
+            )
         except Exception as ex:  # noqa: BLE001
             log("超分失败", ex)
             self._send_json(500, {"error": f"超分失败: {ex}"})
             return
         elapsed_ms = int((time.time() - started) * 1000)
         model_name = os.path.basename(res["model"]) if res.get("model") else ""
+        actual_fmt = res.get("format") or output_format
         payload = res["data"]
         self._send_bytes(
             200,
             payload,
-            "image/webp" if res["status"] != "nomodel" else self._guess_type(data),
+            _format_content_type(actual_fmt) if res["status"] != "nomodel" else self._guess_type(data),
             {
                 "X-Upscale-Status": res["status"],
                 "X-Upscale-Model": model_name,
                 "X-Upscale-Gray": "1" if res.get("gray") else "0",
+                "X-Upscale-Format": actual_fmt,
                 "X-Upscale-Ms": elapsed_ms,
             },
         )
-        log(f"超分(POST) {res['status']} {img.size} -> {model_name or '无模型'} ({elapsed_ms}ms)")
+        log(f"超分(POST) {res['status']} {actual_fmt} {img.size} -> {model_name or '无模型'} ({elapsed_ms}ms)")
 
     @staticmethod
     def _guess_type(data: bytes) -> str:
@@ -1020,21 +1403,263 @@ class Handler(BaseHTTPRequestHandler):
         return "application/octet-stream"
 
 
+class DeviceSyncStore:
+    """持久化合并电脑与手机的收藏及最近浏览记录，供 /sync 通道中转。"""
+
+    HISTORY_LIMIT = 20
+
+    def __init__(self, path: str):
+        self.path = path
+        self.lock = threading.Lock()
+        self.state = self._load()
+
+    @staticmethod
+    def _empty_state() -> dict:
+        return {
+            "version": 1,
+            "deviceId": "upscale-server",
+            "comicFavorites": [],
+            "novelFavorites": [],
+            "comicHistory": [],
+            "novelHistory": [],
+        }
+
+    def _load(self) -> dict:
+        try:
+            if os.path.isfile(self.path):
+                with open(self.path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    base = self._empty_state()
+                    for key in ("comicFavorites", "novelFavorites", "comicHistory", "novelHistory"):
+                        val = data.get(key)
+                        if isinstance(val, list):
+                            base[key] = val
+                    return base
+        except Exception as ex:  # noqa: BLE001
+            log("读取同步快照失败，将使用空状态", ex)
+        return self._empty_state()
+
+    def _save(self):
+        parent = os.path.dirname(self.path)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.state, f, ensure_ascii=False)
+        os.replace(tmp, self.path)
+
+    @staticmethod
+    def _str(val) -> str:
+        return str(val).strip() if val is not None else ""
+
+    @staticmethod
+    def _int_or_none(val):
+        if isinstance(val, bool):
+            return None
+        if isinstance(val, int):
+            return val
+        if isinstance(val, float):
+            return int(val)
+        if isinstance(val, str):
+            try:
+                return int(val.strip())
+            except ValueError:
+                return None
+        return None
+
+    @classmethod
+    def _merge_comic_fav_entry(cls, a: dict, b: dict) -> dict:
+        a_comic = a.get("comic") if isinstance(a.get("comic"), dict) else {}
+        b_comic = b.get("comic") if isinstance(b.get("comic"), dict) else {}
+        a_upd = cls._str(a_comic.get("datetime_updated"))
+        b_upd = cls._str(b_comic.get("datetime_updated"))
+        newer, older = (b, a) if b_upd > a_upd else (a, b)
+        merged = dict(newer)
+        a_fav = cls._str(a.get("favoritedAt"))
+        b_fav = cls._str(b.get("favoritedAt"))
+        if a_fav and b_fav:
+            merged["favoritedAt"] = min(a_fav, b_fav)
+        else:
+            merged["favoritedAt"] = a_fav or b_fav
+        a_read_at = cls._str(a.get("lastReadAt"))
+        b_read_at = cls._str(b.get("lastReadAt"))
+        if b_read_at > a_read_at:
+            merged["lastReadAt"] = b_read_at
+            if b.get("readChapterName"):
+                merged["readChapterName"] = b.get("readChapterName")
+            if b.get("readChapterNumber") is not None:
+                merged["readChapterNumber"] = b.get("readChapterNumber")
+        elif a_read_at:
+            merged["lastReadAt"] = a_read_at
+            if a.get("readChapterName"):
+                merged["readChapterName"] = a.get("readChapterName")
+            if a.get("readChapterNumber") is not None:
+                merged["readChapterNumber"] = a.get("readChapterNumber")
+        else:
+            a_num = cls._int_or_none(a.get("readChapterNumber")) or 0
+            b_num = cls._int_or_none(b.get("readChapterNumber")) or 0
+            if b_num > a_num:
+                merged["readChapterNumber"] = b.get("readChapterNumber")
+                if b.get("readChapterName"):
+                    merged["readChapterName"] = b.get("readChapterName")
+        a_tot = cls._int_or_none(a.get("totalChapters")) or 0
+        b_tot = cls._int_or_none(b.get("totalChapters")) or 0
+        if max(a_tot, b_tot) > 0:
+            merged["totalChapters"] = max(a_tot, b_tot)
+        merged["hasUpdate"] = bool(newer.get("hasUpdate") or older.get("hasUpdate"))
+        return merged
+
+    @classmethod
+    def _merge_novel_fav_entry(cls, a: dict, b: dict) -> dict:
+        a_book = a.get("book") if isinstance(a.get("book"), dict) else {}
+        b_book = b.get("book") if isinstance(b.get("book"), dict) else {}
+        a_upd = cls._str(a_book.get("datetime_updated"))
+        b_upd = cls._str(b_book.get("datetime_updated"))
+        newer = b if b_upd > a_upd else a
+        merged = dict(newer)
+        a_fav = cls._str(a.get("favoritedAt"))
+        b_fav = cls._str(b.get("favoritedAt"))
+        if a_fav and b_fav:
+            merged["favoritedAt"] = min(a_fav, b_fav)
+        else:
+            merged["favoritedAt"] = a_fav or b_fav
+        return merged
+
+    @classmethod
+    def _merge_history(cls, current: list, incoming: list, limit: int) -> list:
+        by_key: dict[str, dict] = {}
+        for source in (current, incoming):
+            if not isinstance(source, list):
+                continue
+            for item in source:
+                if not isinstance(item, dict):
+                    continue
+                pw = cls._str(item.get("pathWord"))
+                if not pw:
+                    continue
+                existing = by_key.get(pw)
+                if existing is None:
+                    by_key[pw] = dict(item)
+                else:
+                    ex_t = cls._str(existing.get("updatedAt"))
+                    in_t = cls._str(item.get("updatedAt"))
+                    if in_t >= ex_t:
+                        merged = dict(existing)
+                        merged.update({k: v for k, v in item.items() if v not in (None, "")})
+                        by_key[pw] = merged
+        items = list(by_key.values())
+        items.sort(key=lambda x: (cls._str(x.get("updatedAt")), cls._str(x.get("pathWord"))), reverse=True)
+        return items[:limit]
+
+    def snapshot(self) -> dict:
+        with self.lock:
+            return json.loads(json.dumps(self.state, ensure_ascii=False))
+
+    def snapshot_json_bytes(self) -> bytes:
+        with self.lock:
+            return json.dumps(self.state, ensure_ascii=False).encode("utf-8")
+
+    def merge(self, incoming: dict) -> dict:
+        with self.lock:
+            comic_map: dict[str, dict] = {}
+            for source in (self.state.get("comicFavorites", []), incoming.get("comicFavorites", [])):
+                if not isinstance(source, list):
+                    continue
+                for item in source:
+                    if not isinstance(item, dict):
+                        continue
+                    comic = item.get("comic")
+                    if not isinstance(comic, dict):
+                        continue
+                    pw = self._str(comic.get("path_word") or comic.get("pathWord"))
+                    if not pw:
+                        continue
+                    existing = comic_map.get(pw)
+                    comic_map[pw] = dict(item) if existing is None else self._merge_comic_fav_entry(existing, item)
+
+            novel_map: dict[str, dict] = {}
+            for source in (self.state.get("novelFavorites", []), incoming.get("novelFavorites", [])):
+                if not isinstance(source, list):
+                    continue
+                for item in source:
+                    if not isinstance(item, dict):
+                        continue
+                    book = item.get("book")
+                    if not isinstance(book, dict):
+                        continue
+                    pw = self._str(book.get("path_word") or book.get("pathWord"))
+                    if not pw:
+                        continue
+                    existing = novel_map.get(pw)
+                    novel_map[pw] = dict(item) if existing is None else self._merge_novel_fav_entry(existing, item)
+
+            comic_favs = list(comic_map.values())
+            comic_favs.sort(
+                key=lambda x: (
+                    1 if x.get("hasUpdate") else 0,
+                    self._str(x.get("lastReadAt")) or self._str(x.get("favoritedAt")),
+                    self._str(x.get("favoritedAt")),
+                ),
+                reverse=True,
+            )
+            novel_favs = list(novel_map.values())
+            novel_favs.sort(key=lambda x: self._str(x.get("favoritedAt")), reverse=True)
+
+            self.state = {
+                "version": 1,
+                "deviceId": "upscale-server",
+                "comicFavorites": comic_favs,
+                "novelFavorites": novel_favs,
+                "comicHistory": self._merge_history(
+                    self.state.get("comicHistory", []),
+                    incoming.get("comicHistory", []),
+                    self.HISTORY_LIMIT,
+                ),
+                "novelHistory": self._merge_history(
+                    self.state.get("novelHistory", []),
+                    incoming.get("novelHistory", []),
+                    self.HISTORY_LIMIT,
+                ),
+            }
+            try:
+                self._save()
+            except Exception as ex:  # noqa: BLE001
+                log("保存同步快照失败", ex)
+            return json.loads(json.dumps(self.state, ensure_ascii=False))
+
+
 class Server(ThreadingHTTPServer):
     daemon_threads = True
-    allow_reuse_address = True
+    # Windows 下 SO_REUSEADDR 允许多个进程同时绑定同一端口，会导致新请求被旧僵尸进程劫持。
+    allow_reuse_address = os.name != "nt"
 
     def __init__(self, addr, service: UpscaleService, engine):
         super().__init__(addr, Handler)
         self.service = service
         self.engine = engine
+        log_env = os.environ.get("LUOBO_SERVER_LOG", "").strip()
+        sync_dir = os.path.dirname(os.path.abspath(log_env)) if log_env else os.path.dirname(os.path.abspath(__file__))
+        self.sync_store = DeviceSyncStore(os.path.join(sync_dir, "device_sync_state.json"))
+
+    def server_bind(self):
+        if os.name == "nt" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            try:
+                self.socket.setsockopt(
+                    socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1
+                )
+            except OSError:
+                pass
+        super().server_bind()
 
     def health(self):
         with self.service.cond:
             queue_len = len(self.service.heap)
             current = self.service.current is not None
         try:
-            cache_files = sum(1 for f in os.listdir(self.service.cache_dir) if f.endswith(".webp"))
+            cache_files = sum(
+                1 for f in os.listdir(self.service.cache_dir) if f.endswith((".webp", ".jpg"))
+            )
         except OSError:
             cache_files = 0
         return {
@@ -1046,6 +1671,7 @@ class Server(ThreadingHTTPServer):
             "upscaling": current,
             "cache_files": cache_files,
             "prefetch": self.service.prefetch_stats(),
+            "sync": True,
         }
 
 
@@ -1084,6 +1710,107 @@ document.getElementById("run").onclick = async () => {
 """
 
 
+def _wait_for_parent_exit(parent_pid: int) -> None:
+    """阻塞直到指定父进程退出（Windows 优先使用内核 WaitForSingleObject，零 CPU 占用）。"""
+    if parent_pid <= 0:
+        return
+    if os.name == "nt":
+        from ctypes import wintypes
+
+        SYNCHRONIZE = 0x00100000
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        INFINITE = 0xFFFFFFFF
+        WAIT_OBJECT_0 = 0x00000000
+        STILL_ACTIVE = 259
+        ERROR_INVALID_PARAMETER = 87
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+        kernel32.WaitForSingleObject.restype = wintypes.DWORD
+        kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.CloseHandle.restype = wintypes.BOOL
+
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, int(parent_pid))
+        if handle:
+            try:
+                res = kernel32.WaitForSingleObject(handle, INFINITE)
+                if res == WAIT_OBJECT_0:
+                    return
+            finally:
+                kernel32.CloseHandle(handle)
+        elif ctypes.get_last_error() == ERROR_INVALID_PARAMETER:
+            return
+
+        # 兜底轮询（例如无 SYNCHRONIZE 权限时）
+        while True:
+            time.sleep(0.5)
+            h = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(parent_pid))
+            if not h:
+                if ctypes.get_last_error() == ERROR_INVALID_PARAMETER:
+                    return
+                continue
+            try:
+                code = wintypes.DWORD(0)
+                if kernel32.GetExitCodeProcess(h, ctypes.byref(code)) and code.value != STILL_ACTIVE:
+                    return
+            finally:
+                kernel32.CloseHandle(h)
+    else:
+        while True:
+            try:
+                os.kill(parent_pid, 0)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                pass
+            time.sleep(0.5)
+
+
+def _start_parent_watchdog(parent_pid: int, state: dict, on_exit=None) -> threading.Thread | None:
+    """启动守护线程监控父进程；父进程退出时立即取消推理并关闭服务。"""
+    if parent_pid <= 0:
+        return None
+
+    def _watch():
+        _wait_for_parent_exit(parent_pid)
+        log(f"检测到主程序已退出 (PID={parent_pid})，自动关闭超分服务…")
+        if on_exit is not None:
+            on_exit()
+            return
+        # 硬超时兜底，避免 DirectML/aji.dll 释放阻塞导致残留
+        hard_exit = threading.Timer(1.5, lambda: os._exit(0))
+        hard_exit.daemon = True
+        hard_exit.start()
+        service = state.get("service")
+        if service is not None:
+            try:
+                service.cancel_all()
+            except Exception:
+                pass
+        server = state.get("server")
+        if server is not None:
+            try:
+                server.shutdown()
+                server.server_close()
+            except Exception:
+                pass
+        engine = state.get("engine")
+        if engine is not None:
+            try:
+                engine.close()
+            except Exception:
+                pass
+        os._exit(0)
+
+    t = threading.Thread(target=_watch, name="parent-watchdog", daemon=True)
+    t.start()
+    return t
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=DEFAULT_PORT)
@@ -1093,10 +1820,21 @@ def main():
         default=None,
         help="下载 CDN 原图时使用的代理；默认自动探测 127.0.0.1:7890，传 none 禁用",
     )
+    ap.add_argument(
+        "--parent-pid",
+        type=int,
+        default=0,
+        help="监控父进程 PID，父进程退出时自动关闭超分服务",
+    )
     args = ap.parse_args()
     global IMAGE_PROXY_ARG
     if args.image_proxy is not None:
         IMAGE_PROXY_ARG = "" if args.image_proxy.lower() in ("none", "off", "0") else args.image_proxy
+
+    lifecycle_state: dict = {"service": None, "server": None, "engine": None}
+    if args.parent_pid > 0:
+        log(f"已启用父进程联动监控: PID={args.parent_pid}")
+        _start_parent_watchdog(args.parent_pid, lifecycle_state)
 
     inference_dir = reader.find_inference_dir()
     packs_dir = reader.find_packs_dir()
@@ -1107,22 +1845,23 @@ def main():
     log(f"模型目录: {packs_dir}  ({len(models)} 个模型)")
 
     engine = reader.AjiEngine(inference_dir)
-    backend_name = "CUDA/TensorRT" if engine.backend == reader.AJI_IMG_TENSORRT else "DirectML"
+    lifecycle_state["engine"] = engine
+    backend_name = {
+        reader.AJI_IMG_TENSORRT: "CUDA/TensorRT",
+        reader.AJI_IMG_VULKAN: "Vulkan",
+        reader.AJI_IMG_DIRECTML: "DirectML",
+    }.get(engine.backend, f"Backend({engine.backend})")
     log(f"推理设备: {engine.device_name} ({engine.device_vram // (1024**3)} GB)  后端: {backend_name}")
 
     cdir = cache_dir()
     pruned = prune_cache(cdir)
     log(f"缓存目录: {cdir}（上限 {CACHE_MAX_FILES} 张，启动清理 {pruned} 个旧文件）")
-    warmup_paths: list[str] = []
-    for h in (1200, 1300, 1400, 1500, 1600, 1920, 2048):
-        picked = reader.pick_model(models, True, h)
-        if picked and picked not in warmup_paths:
-            warmup_paths.append(picked)
-    color_picked = reader.pick_model(models, False, 1500)
-    if color_picked and color_picked not in warmup_paths:
-        warmup_paths.append(color_picked)
-    service = UpscaleService(engine, models, cdir, warmup_paths=warmup_paths)
+    # 全部模型改为按需懒加载 + 双槽位缓存（最多常驻 1 个黑白 + 1 个彩页），
+    # 避免启动预热 7 个 1024x1024 DirectML 模型占用 ~31 GB 提交内存。
+    service = UpscaleService(engine, models, cdir, warmup_paths=[])
+    lifecycle_state["service"] = service
     server = Server((args.host, args.port), service, engine)
+    lifecycle_state["server"] = server
     log(f"服务已启动: http://{args.host}:{args.port}/  (测试页: /test)")
     try:
         server.serve_forever()

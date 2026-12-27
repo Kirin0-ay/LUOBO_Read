@@ -190,6 +190,14 @@ void main() {
     expect(cachedFiles, hasLength(1));
     await server.stop();
     expect(await loadRemotePageBytes(url, cacheDirectory: cacheDir), _png);
+    // 切换主机（如局域网 ↔ Tailscale）时复用同一份手机磁盘缓存。
+    final samePageOtherHost = Uri.parse(
+      url,
+    ).replace(host: '100.96.119.115', port: 8766).toString();
+    expect(
+      await loadRemotePageBytes(samePageOtherHost, cacheDirectory: cacheDir),
+      _png,
+    );
   });
 
   test('电脑书库 POST /prefetch 接受预取窗口并校验访问令牌', () async {

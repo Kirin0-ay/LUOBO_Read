@@ -14,16 +14,16 @@ import 'upscale_engine.dart';
 ///
 /// - 配置了「超分服务器地址」时：把原图字节 POST 到远端 `/upscale`（手机端用，
 ///   由电脑执行超分并返回图片字节）。
-/// - 未配置地址且运行在 Windows 时：优先复用本机超分服务（127.0.0.1:8765），
+/// - 未配置地址且运行在 Windows 时：优先复用本机超分服务（127.0.0.1:18765），
 ///   并释放进程内引擎，保证只运行一个 DirectML 引擎；服务未运行时才在进程内
 ///   通过 `dart:ffi` 直接调用 `aji.dll`。
 /// - 其他情况或失败时返回 null，调用方回退原图。
 class UpscaleService {
   UpscaleService._();
 
-  static const String _localServerBase = 'http://127.0.0.1:8765';
+  static const String _localServerBase = 'http://127.0.0.1:18765';
   static const Duration _probeTimeout = Duration(milliseconds: 600);
-  static const Duration _probeTtlRunning = Duration(seconds: 3);
+  static const Duration _probeTtlRunning = Duration(seconds: 20);
   static const Duration _probeTtlStopped = Duration(seconds: 10);
 
   static final _client = _UpscaleWorkerClient();
@@ -31,6 +31,9 @@ class UpscaleService {
   // 连接已经失效；继续复用会让当前页请求在未到达服务端前就失败。失败时强制
   // 重建客户端，新连接会走上当前网络。
   static HttpClient _remoteClient = _newRemoteClient();
+  // 预取通知与本机健康检查使用独立客户端，避免预取超时重置当前页连接池或频繁建连。
+  static HttpClient _prefetchClient = _newPrefetchClient();
+  static HttpClient _probeClient = _newProbeClient();
 
   static bool _localServerAvailable = false;
   static bool _localServerExpected = false;
@@ -41,7 +44,19 @@ class UpscaleService {
 
   static HttpClient _newRemoteClient() => HttpClient()
     ..connectionTimeout = const Duration(seconds: 12)
-    ..idleTimeout = const Duration(seconds: 8);
+    ..idleTimeout = const Duration(seconds: 60)
+    ..maxConnectionsPerHost = 6;
+
+  static HttpClient _newPrefetchClient() => HttpClient()
+    ..connectionTimeout = const Duration(seconds: 6)
+    ..idleTimeout = const Duration(seconds: 30)
+    ..maxConnectionsPerHost = 2;
+
+  static HttpClient _newProbeClient() => HttpClient()
+    ..connectionTimeout = _probeTimeout
+    ..idleTimeout = const Duration(seconds: 30)
+    ..maxConnectionsPerHost = 2
+    ..findProxy = (_) => 'DIRECT';
 
   static void _syncRemoteSwitcher() {
     final user = UserManager();
@@ -185,7 +200,7 @@ class UpscaleService {
   }
 
   static Future<bool> _probeLocalServer() async {
-    final client = HttpClient()..connectionTimeout = _probeTimeout;
+    final client = _probeClient;
     try {
       final request = await client
           .getUrl(Uri.parse('$_localServerBase/health'))
@@ -195,8 +210,13 @@ class UpscaleService {
       _localServerAvailable = response.statusCode == HttpStatus.ok;
     } catch (_) {
       _localServerAvailable = false;
+      if (identical(_probeClient, client)) {
+        _probeClient = _newProbeClient();
+      }
+      try {
+        client.close(force: true);
+      } catch (_) {}
     } finally {
-      client.close(force: true);
       _localServerProbedAt = DateTime.now();
     }
     return _localServerAvailable;
@@ -210,6 +230,15 @@ class UpscaleService {
   static void _resetRemoteClient(HttpClient failed) {
     if (identical(_remoteClient, failed)) {
       _remoteClient = _newRemoteClient();
+    }
+    try {
+      failed.close();
+    } catch (_) {}
+  }
+
+  static void _resetPrefetchClient(HttpClient failed) {
+    if (identical(_prefetchClient, failed)) {
+      _prefetchClient = _newPrefetchClient();
     }
     try {
       failed.close();
@@ -279,10 +308,90 @@ class UpscaleService {
     }
   }
 
-  static Future<bool> _sendPrefetchBatch(String base, List<String> urls) async {
-    final client = _remoteClient;
+  /// 通知电脑超分服务端立即中止当前超分任务并清空排队与预取队列。
+  /// [localOnly] 为 true 时仅通知本机 18765 服务（供电脑本地书库 8766 联动使用）。
+  static Future<void> cancelServerUpscale({bool localOnly = false}) async {
+    _pendingPrefetchUrls = const <String>[];
+    String base;
+    if (localOnly) {
+      if (!Platform.isWindows) return;
+      if (!await _isLocalServerAvailable()) return;
+      base = _localServerBase;
+    } else {
+      base = await _resolveUpscaleBase();
+    }
+    if (base.isEmpty) return;
+    final ok = await _sendCancel(base);
+    if (!ok && !localOnly && base != _localServerBase) {
+      final next = await _handleRemoteFailure(base);
+      if (next.isNotEmpty && next != base && next != _localServerBase) {
+        await _sendCancel(next);
+      }
+    }
+  }
+
+  static Future<bool> _sendCancel(String base) async {
+    final client = _prefetchClient;
     try {
-      final body = utf8.encode(jsonEncode({'urls': urls}));
+      final request = await client
+          .postUrl(Uri.parse('$base/cancel'))
+          .timeout(const Duration(seconds: 3));
+      request.headers.set(HttpHeaders.contentLengthHeader, 0);
+      final response = await request.close().timeout(
+        const Duration(seconds: 3),
+      );
+      await response.drain<void>();
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      _resetPrefetchClient(client);
+      return false;
+    }
+  }
+
+  /// 根据超分服务端地址选择返回图片格式：
+  /// 本机与局域网带宽充足，优先用 JPEG（PC 端编码快 3-5 倍、显著降 CPU）；
+  /// Tailscale / 外网连接保持 WebP 节省移动流量。
+  static String _preferredOutputFormat(String base) {
+    if (base == _localServerBase) return 'jpeg';
+    if (EndpointAutoSwitcher.isTailscaleHost(base)) return 'webp';
+    final uri = Uri.tryParse(base);
+    final host = uri?.host.toLowerCase() ?? '';
+    if (host.isEmpty) return 'webp';
+    if (host == 'localhost' || host.endsWith('.local')) return 'jpeg';
+    final ip = InternetAddress.tryParse(host);
+    if (ip != null) {
+      if (ip.isLoopback) return 'jpeg';
+      if (ip.type == InternetAddressType.IPv4) {
+        final raw = ip.rawAddress;
+        if (raw.length == 4) {
+          final a = raw[0];
+          final b = raw[1];
+          // Tailscale CGNAT 100.64.0.0/10 走 WebP
+          if (a == 100 && b >= 64 && b <= 127) return 'webp';
+          // RFC1918 局域网走 JPEG
+          if (a == 10 ||
+              (a == 172 && b >= 16 && b <= 31) ||
+              (a == 192 && b == 168)) {
+            return 'jpeg';
+          }
+        }
+      }
+      return 'webp';
+    }
+    if (_remoteSwitcher.mode == EndpointMode.remote &&
+        _remoteSwitcher.remoteUrl.isNotEmpty &&
+        base == _remoteSwitcher.remoteUrl) {
+      return 'webp';
+    }
+    return 'webp';
+  }
+
+  static Future<bool> _sendPrefetchBatch(String base, List<String> urls) async {
+    final client = _prefetchClient;
+    try {
+      final body = utf8.encode(
+        jsonEncode({'urls': urls, 'format': _preferredOutputFormat(base)}),
+      );
       final request = await client
           .postUrl(Uri.parse('$base/prefetch'))
           .timeout(const Duration(seconds: 6));
@@ -298,7 +407,7 @@ class UpscaleService {
       await response.drain<void>();
       return response.statusCode >= 200 && response.statusCode < 300;
     } catch (_) {
-      _resetRemoteClient(client);
+      _resetPrefetchClient(client);
       return false;
     }
   }
@@ -340,7 +449,10 @@ class UpscaleService {
     required bool lowPriority,
     required Duration timeout,
   }) async {
-    final query = <String, String>{'url': url};
+    final query = <String, String>{
+      'url': url,
+      'fmt': _preferredOutputFormat(base),
+    };
     if (lowPriority) query['priority'] = '1';
     final uri = Uri.parse('$base/upscale').replace(queryParameters: query);
     Object? lastError;
@@ -431,9 +543,9 @@ class UpscaleService {
     required Duration timeout,
     bool lowPriority = false,
   }) async {
-    final uri = Uri.parse(
-      '$base/upscale',
-    ).replace(queryParameters: lowPriority ? const {'priority': '1'} : null);
+    final query = <String, String>{'fmt': _preferredOutputFormat(base)};
+    if (lowPriority) query['priority'] = '1';
+    final uri = Uri.parse('$base/upscale').replace(queryParameters: query);
     final client = _remoteClient;
     try {
       final request = await client

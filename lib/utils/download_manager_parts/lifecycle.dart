@@ -97,8 +97,14 @@ extension DownloadManagerLifecyclePart on DownloadManager {
             }
           }
         }
-      } catch (e) {
-        debugPrint('Load download manifest failed: $e');
+      } catch (e, stack) {
+        unawaited(
+          AppLogger.instance.recordWarning(
+            'Load download manifest failed: $e',
+            stackTrace: stack,
+            source: 'download_manager.manifest',
+          ),
+        );
       }
     }
 

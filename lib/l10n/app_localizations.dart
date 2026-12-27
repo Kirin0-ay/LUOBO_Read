@@ -4878,6 +4878,18 @@ abstract class AppLocalizations {
   /// **'自动识别扫描页四周的白边与黑边，按手机屏幕可容纳范围裁剪并保留少量边距'**
   String get readerAutoCropMarginsDesc;
 
+  /// No description provided for @readerRemoveWatermark.
+  ///
+  /// In zh, this message translates to:
+  /// **'实时去除右下角水印'**
+  String get readerRemoveWatermark;
+
+  /// No description provided for @readerRemoveWatermarkDesc.
+  ///
+  /// In zh, this message translates to:
+  /// **'本地轻量算法仅检测并还原每页右下角的「熱辣漫畫」半透明水印，无水印页面自动跳过'**
+  String get readerRemoveWatermarkDesc;
+
   /// No description provided for @offButton.
   ///
   /// In zh, this message translates to:
@@ -9182,7 +9194,7 @@ abstract class AppLocalizations {
   /// No description provided for @popularRankingTitle.
   ///
   /// In zh, this message translates to:
-  /// **'漫画热度排行'**
+  /// **'热度排行'**
   String get popularRankingTitle;
 
   /// No description provided for @recentUpdatesTitle.

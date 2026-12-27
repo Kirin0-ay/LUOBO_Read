@@ -43,7 +43,7 @@ extension _AiConfigProviderDialogs on _AiConfigPageState {
                     itemBuilder: (_, i) {
                       final provider = providers[i];
                       return ListTile(
-                        leading: Switch(
+                        leading: LiquidGlassSwitch(
                           value: provider.enabled,
                           onChanged: (enabled) async {
                             await _settings.setProviderEnabled(

@@ -298,7 +298,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                 ),
                 const SizedBox(height: AppSpacing.lg),
               ],
-              SwitchListTile(
+              LiquidGlassSwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(l10n.commentSettingsShowAvatar),
                 value: _showUserAvatar,
@@ -307,7 +307,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                   widget.onShowAvatarChanged(value);
                 },
               ),
-              SwitchListTile(
+              LiquidGlassSwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(l10n.commentSettingsShowUserName),
                 value: _showUserName,
@@ -316,7 +316,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                   widget.onShowUserNameChanged(value);
                 },
               ),
-              SwitchListTile(
+              LiquidGlassSwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(l10n.commentSettingsShowCommentTime),
                 value: _showCommentTime,
@@ -390,7 +390,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                SwitchListTile(
+                LiquidGlassSwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(l10n.commentSettingsPreloadTitle),
                   subtitle: Text(l10n.commentSettingsPreloadDesc),
@@ -420,7 +420,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        SwitchListTile(
+                        LiquidGlassSwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(
                             AppLocalizations.of(
@@ -433,7 +433,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                               : null,
                         ),
                         if (enabled && hasKey) ...[
-                          SwitchListTile(
+                          LiquidGlassSwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(
                               AppLocalizations.of(
@@ -443,7 +443,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                             value: zhipu.summaryCollapsed,
                             onChanged: (v) => zhipu.setSummaryCollapsed(v),
                           ),
-                          SwitchListTile(
+                          LiquidGlassSwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(
                               AppLocalizations.of(
@@ -560,7 +560,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                                 ],
                               ),
                             ),
-                          SwitchListTile(
+                          LiquidGlassSwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(
                               AppLocalizations.of(
@@ -576,7 +576,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
                             onChanged: (v) => zhipu.setSpoilerAnalysis(v),
                           ),
                           if (spoiler)
-                            SwitchListTile(
+                            LiquidGlassSwitchListTile(
                               contentPadding: EdgeInsets.zero,
                               title: Text(
                                 AppLocalizations.of(
@@ -715,7 +715,7 @@ class _CommentSettingsPanelState extends State<CommentSettingsPanel> {
     return ListenableBuilder(
       listenable: user,
       builder: (context, _) {
-        return SwitchListTile(
+        return LiquidGlassSwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(l10n.commentSettingsBlockGroupSpam),
           subtitle: Text(
