@@ -5,6 +5,7 @@
 ![release](docs/assets/badge-release.svg) ![platform](docs/assets/badge-platform.svg) ![upscale](docs/assets/badge-upscale.svg) ![backend](docs/assets/badge-backend.svg)
 
 **LUOBO Read** 是专为 AI 实时超分打造的跨平台漫画与轻小说阅读器。
+手机端超分阅读需要电脑独立显卡
 
 翻页瞬间由本机显卡完成 2× 神经网络重绘，自动区分黑白漫画与彩色插画并匹配最优模型。支持电脑显卡赋能手机远程超分、电脑本地书库直连与多漫画源统一阅读。
 
