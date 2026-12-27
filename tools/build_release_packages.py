@@ -180,7 +180,7 @@ def ensure_tools(staging: Path) -> None:
 
 
 def ensure_docs(staging: Path) -> None:
-    for name in ["使用说明.md", "README.md", "LICENSE"]:
+    for name in ["README.md", "LICENSE"]:
         src = PROJECT_ROOT / name
         if src.is_file():
             shutil.copy2(src, staging / name)
